@@ -18,6 +18,15 @@ pub const t = gitdesk.types;
 pub const Host = uim.Host(M);
 pub const Job = Host.Job;
 
+/// Tells `job` how far its work came, where its effect reports progress of that kind.
+pub fn tellProgress(job: *Job, progress: t.Progress) void {
+    switch (job.effect) {
+        inline else => |effect| if (M.ProgressOf(effect) == t.Progress) {
+            job.progress(@unionInit(M.Progress, @tagName(effect), progress));
+        },
+    }
+}
+
 /// What the executors share: git and what it runs with, the environment of git in each
 /// repository, the app's saved state, the number of the last status snapshot, the count of
 /// each working tree's history (`history.Totals`) and the grammars that colour a diff, with the

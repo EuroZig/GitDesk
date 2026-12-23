@@ -76,18 +76,25 @@ pub const Asking = struct {
     /// kind, or the socket can't be made there: git then asks nothing.
     pub fn create(gpa: Allocator, io: Io, helper: []const u8, folder: []const u8) Allocator.Error!?*Asking {
         if (!Io.net.has_unix_sockets) return null;
+        return open(gpa, io, helper, folder) catch |e| switch (e) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => null,
+        };
+    }
+
+    /// Listens on a socket of its own in `folder`, as `create` does; each way it fails leaves
+    /// nothing behind.
+    fn open(gpa: Allocator, io: Io, helper: []const u8, folder: []const u8) !*Asking {
         // A short name: the address of a socket holds a path of some hundred bytes.
         var random: [4]u8 = undefined;
         io.random(&random);
         const name = try std.fmt.allocPrint(gpa, "gd{x}", .{random});
         defer gpa.free(name);
-        var made: ?*Asking = null;
         const path = try std.fs.path.join(gpa, &.{ folder, name });
-        defer if (made == null) gpa.free(path);
-        // A path too long for a socket's address leaves git asking nothing.
-        if (path.len > max_socket_path) return null;
-        const address = Io.net.UnixAddress.init(path) catch return null;
-        var server = address.listen(io, .{}) catch return null;
+        errdefer gpa.free(path);
+        if (path.len > max_socket_path) return error.NameTooLong;
+        const address = try Io.net.UnixAddress.init(path);
+        var server = try address.listen(io, .{});
         errdefer server.deinit(io);
         errdefer Io.Dir.cwd().deleteFile(io, path) catch {};
         const a = try gpa.create(Asking);
@@ -95,14 +102,7 @@ pub const Asking = struct {
         const own_helper = try gpa.dupe(u8, helper);
         errdefer gpa.free(own_helper);
         a.* = .{ .gpa = gpa, .io = io, .helper = own_helper, .socket_path = path, .server = server };
-        a.tasks.concurrent(io, acceptAll, .{a}) catch {
-            Io.Dir.cwd().deleteFile(io, path) catch {};
-            server.deinit(io);
-            gpa.free(own_helper);
-            gpa.destroy(a);
-            return null;
-        };
-        made = a;
+        try a.tasks.concurrent(io, acceptAll, .{a});
         return a;
     }
 
@@ -538,12 +538,7 @@ pub const Command = struct {
         const a = command.asking;
         a.mutex.lockUncancelable(a.io);
         defer a.mutex.unlock(a.io);
-        const job = command.current orelse return;
-        switch (job.effect) {
-            inline else => |effect| if (M.ProgressOf(effect) == t.Progress) {
-                job.progress(@unionInit(M.Progress, @tagName(effect), progress));
-            },
-        }
+        shared.tellProgress(command.current orelse return, progress);
     }
 };
 

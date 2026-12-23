@@ -137,11 +137,7 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
     const r = &work.run;
     switch (e) {
         error.OutOfMemory, error.Canceled => return e,
-        error.GitSpawnFailed => {
-            r.cause = try work.arena.print("git was not found at {s}", .{work.x.git.program});
-            r.git_failed = false;
-            return error.GitNotFound;
-        },
+        error.GitSpawnFailed => return r.notFound(),
         // A description edited since it was read (`expect_edits`).
         error.VersionMismatch => {
             r.cause = issuez.errors.describe(e).?;

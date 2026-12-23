@@ -52,23 +52,20 @@ pub fn reorder(work: *Work, request: t.CommitsBefore) !void {
     const named = try work.arena.alloc([]const u8, request.shas.len + @intFromBool(request.before != null));
     @memcpy(named[0..request.shas.len], request.shas);
     if (request.before) |before| named[named.len - 1] = before;
-    const base = try parentOf(work, try oldestOf(work, named));
-    const history = try historyAfter(work, base);
-
-    const moves = try work.arena.alloc(bool, history.len);
-    @memset(moves, false);
+    var plan = try planOf(work, named);
+    const history = plan.history;
+    const moves = plan.marked;
     for (request.shas) |sha| moves[try indexOf(work, history, sha)] = true;
     const before_at: ?usize = if (request.before) |before| try indexOf(work, history, before) else null;
 
-    var steps: std.Io.Writer.Allocating = .init(work.arena);
-    const w = &steps.writer;
+    const w = &plan.steps.writer;
     for (history, moves, 0..) |sha, moving, i| {
         if (moving) continue;
         if (before_at == i) try moved(w, history, moves, "pick");
         try w.print("pick {s}\n", .{sha});
     }
     if (request.before == null) try moved(w, history, moves, "pick");
-    try rebase(work, base, steps.written(), .none);
+    try plan.rebase(.none);
 }
 
 /// Squashes the commits `request.shas` into the commit `request.onto`: it
@@ -84,12 +81,10 @@ pub fn squash(work: *Work, request: t.SquashRequest) !void {
     const named = try work.arena.alloc([]const u8, request.shas.len + 1);
     @memcpy(named[0..request.shas.len], request.shas);
     named[named.len - 1] = request.onto;
-    const base = try parentOf(work, try oldestOf(work, named));
-    const history = try historyAfter(work, base);
-
+    var plan = try planOf(work, named);
+    const history = plan.history;
     const target = try indexOf(work, history, request.onto);
-    const squashed = try work.arena.alloc(bool, history.len);
-    @memset(squashed, false);
+    const squashed = plan.marked;
     for (request.shas) |sha| {
         if (sameCommit(sha, request.onto)) continue;
         squashed[try indexOf(work, history, sha)] = true;
@@ -98,14 +93,13 @@ pub fn squash(work: *Work, request: t.SquashRequest) !void {
         return r.fail("no commit to squash into {s} is named", .{request.onto});
     }
 
-    var steps: std.Io.Writer.Allocating = .init(work.arena);
-    const w = &steps.writer;
+    const w = &plan.steps.writer;
     for (history, squashed, 0..) |sha, gone, i| {
         if (gone) continue;
         try w.print("pick {s}\n", .{sha});
         if (i == target) try moved(w, history, squashed, "squash");
     }
-    try rebase(work, base, steps.written(), .{ .written = message });
+    try plan.rebase(.{ .written = message });
 }
 
 /// Folds each commit of a fold of the request into the commit the fold is onto, as git's
@@ -126,11 +120,9 @@ pub fn autosquash(work: *Work, request: t.AutosquashRequest) !void {
         }
     }
     if (named.items.len == request.folds.len) return r.fail("no commit to fold in is named", .{});
-    const base = try parentOf(work, try oldestOf(work, named.items));
-    const history = try historyAfter(work, base);
-
-    const folded = try work.arena.alloc(bool, history.len);
-    @memset(folded, false);
+    var plan = try planOf(work, named.items);
+    const history = plan.history;
+    const folded = plan.marked;
     for (request.folds) |fold| {
         const onto = try indexOf(work, history, fold.onto);
         for (fold.commits) |commit| {
@@ -139,8 +131,7 @@ pub fn autosquash(work: *Work, request: t.AutosquashRequest) !void {
             folded[at] = true;
         }
     }
-    var steps: std.Io.Writer.Allocating = .init(work.arena);
-    const w = &steps.writer;
+    const w = &plan.steps.writer;
     for (history, folded) |sha, gone| {
         if (gone) continue;
         try w.print("pick {s}\n", .{sha});
@@ -148,7 +139,7 @@ pub fn autosquash(work: *Work, request: t.AutosquashRequest) !void {
             try w.print("{t} {s}\n", .{ commit.how, commit.sha });
         };
     }
-    try rebase(work, base, steps.written(), if (squashes) .gits else .none);
+    try plan.rebase(if (squashes) .gits else .none);
 }
 
 /// Gives the commit `request.sha` of the current branch the message of the request, kept as a
@@ -176,13 +167,11 @@ pub fn reword(work: *Work, request: t.MessageEdit) !void {
         });
         return;
     }
-    const base = try parentOf(work, try oldestOf(work, &.{request.sha}));
-    const history = try historyAfter(work, base);
-    const target = try indexOf(work, history, request.sha);
-    var steps: std.Io.Writer.Allocating = .init(work.arena);
-    const w = &steps.writer;
-    for (history, 0..) |sha, i| try w.print("{s} {s}\n", .{ if (i == target) "reword" else "pick", sha });
-    try rebase(work, base, steps.written(), .{ .written = message });
+    var plan = try planOf(work, &.{request.sha});
+    const target = try indexOf(work, plan.history, request.sha);
+    const w = &plan.steps.writer;
+    for (plan.history, 0..) |sha, i| try w.print("{s} {s}\n", .{ if (i == target) "reword" else "pick", sha });
+    try plan.rebase(.{ .written = message });
 }
 
 /// The message of a commit of `summary` and `description`, kept as they are written but for white
@@ -208,11 +197,34 @@ const Messages = union(enum) {
     gits,
 };
 
-/// Rebases the current branch from after `base`, or from its first commit,
-/// with `steps` as its list of steps, and `messages` as the messages of the
-/// commits its squash steps make.
-fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, messages: Messages) !void {
-    return rebaseWith(work, &.{base orelse "--root"}, steps, messages);
+/// A rebase of the current branch from the parent of the oldest of the commits it names, with the
+/// list of its steps as they are written (`planOf`).
+const Plan = struct {
+    work: *Work,
+    /// The parent of the oldest commit named; null where that is the first commit.
+    base: ?[]const u8,
+    /// The commits after `base` up to HEAD, oldest first, by their full shas (`historyAfter`).
+    history: []const []const u8,
+    /// A mark of each commit of `history`, none set: those the rebase moves, squashes or folds.
+    marked: []bool,
+    /// The list of the steps.
+    steps: std.Io.Writer.Allocating,
+
+    /// Rebases from after `base`, or from the first commit, with the steps written, and `messages`
+    /// as the messages of the commits its squash and reword steps make.
+    fn rebase(plan: *Plan, messages: Messages) !void {
+        return rebaseWith(plan.work, &.{plan.base orelse "--root"}, plan.steps.written(), messages);
+    }
+};
+
+/// The rebase from the parent of the oldest of the commits `named`, with no step written yet. It
+/// fails where they have no history in common, or one of the commits after it is a merge.
+fn planOf(work: *Work, named: []const []const u8) !Plan {
+    const base = try parentOf(work, try oldestOf(work, named));
+    const history = try historyAfter(work, base);
+    const marked = try work.arena.alloc(bool, history.len);
+    @memset(marked, false);
+    return .{ .work = work, .base = base, .history = history, .marked = marked, .steps = .init(work.arena) };
 }
 
 /// Rebases with `steps` as its list of steps, and `target` what `git rebase` is given after its
@@ -267,15 +279,7 @@ fn indexOf(work: *Work, history: []const []const u8, sha: []const u8) !usize {
 /// The oldest of the commits `named`, by its full sha: the one the others
 /// descend from. Commits of different lines of history have none.
 fn oldestOf(work: *Work, named: []const []const u8) ![]const u8 {
-    const r = &work.run;
-    const args = try work.arena.alloc([]const u8, named.len + 3);
-    @memcpy(args[0..3], &[_][]const u8{ "merge-base", "--octopus", "--end-of-options" });
-    @memcpy(args[3..], named);
-    const output = try r.exec(args);
-    const oldest = std.mem.trim(u8, output.stdout, " \r\n");
-    if (output.code == 1 and oldest.len == 0) return r.fail("the commits named have no history in common", .{});
-    if (output.code != 0) return r.failed(args, output);
-    return oldest;
+    return try work.run.mergeBase(named) orelse work.run.fail("the commits named have no history in common", .{});
 }
 
 /// The parent of the commit `sha`, by its full sha; null for a first commit.

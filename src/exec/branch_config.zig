@@ -26,20 +26,21 @@ pub const config_args = [_][]const u8{
 
 /// An entry of git's config as `config_args` prints it: its key, and its value, null for a
 /// key set without one.
-const Entry = struct {
+pub const Entry = struct {
     key: []const u8,
     value: ?[]const u8,
 };
 
-/// The entries of git's config as `config_args` prints it, in its order.
-const Entries = struct {
+/// The entries of git's config as `config_args`, or another `git config --null --get-regexp`,
+/// prints it, in its order.
+pub const Entries = struct {
     split: std.mem.SplitIterator(u8, .scalar),
 
-    fn of(configured: []const u8) Entries {
+    pub fn of(configured: []const u8) Entries {
         return .{ .split = std.mem.splitScalar(u8, configured, 0) };
     }
 
-    fn next(entries: *Entries) ?Entry {
+    pub fn next(entries: *Entries) ?Entry {
         while (entries.split.next()) |entry| {
             if (entry.len == 0) continue;
             const end = std.mem.findScalar(u8, entry, '\n') orelse return .{ .key = entry, .value = null };

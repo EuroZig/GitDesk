@@ -128,8 +128,8 @@ pub const Watcher = struct {
         var lines = std.mem.tokenizeAny(u8, named, "\r\n");
         const git_dir = lines.next() orelse return error.NoGitDir;
         const common_dir = lines.next() orelse git_dir;
-        watch.real_tree = try real(r.arena, io, tree);
-        watch.git_dirs = .{ try real(r.arena, io, git_dir), try real(r.arena, io, common_dir) };
+        watch.real_tree = try disk.realPath(r.arena, io, tree);
+        watch.git_dirs = .{ try disk.realPath(r.arena, io, git_dir), try disk.realPath(r.arena, io, common_dir) };
 
         var backend = try Backend.init(io, w.gpa, &watch.handler);
         errdefer backend.deinit();
@@ -309,13 +309,6 @@ fn ofAnotherWorktree(inside: []const u8) bool {
 /// Whether `inside` is the path `top` or one in it.
 fn within(inside: []const u8, top: []const u8) bool {
     return std.mem.startsWith(u8, inside, top) and (inside.len == top.len or inside[top.len] == sep);
-}
-
-/// `path` as the system names it, without the links on the way to it, in `arena`.
-fn real(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
-    var buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const len = try Io.Dir.realPathFileAbsolute(io, path, &buffer);
-    return arena.dupe(u8, buffer[0..len]);
 }
 
 test "what git writes beside a change is noise, and the change is not" {

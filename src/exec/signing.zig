@@ -13,6 +13,7 @@ const std = @import("std");
 const Io = std.Io;
 const shared = @import("shared.zig");
 const git = @import("git.zig");
+const branch_config = @import("branch_config.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -197,22 +198,92 @@ fn publicKey(text: []const u8) ?PublicKey {
     return .{ .type = kind, .data = data, .comment = std.mem.trim(u8, parts.rest(), " \t") };
 }
 
+/// The pattern of the five keys of signing (`signing_keys`), as git names a key it matches: its
+/// section and its name in lower case.
+const signing_pattern = "^(commit\\.gpgsign|tag\\.gpgsign|user\\.signingkey|gpg\\.format" ++
+    "|gpg\\.ssh\\.allowedsignersfile)$";
+
 /// What the config of `scope` says of signing; null where it sets none of its five keys. The file
-/// of the allowed signers is the path as it is written, `~` and all.
+/// of the allowed signers is the path as it is written, `~` and all. Each key is read as
+/// `git config --get` reads it, its last value, without the line ends at its end; one that is
+/// true or false as `git config --type=bool --get` reads it.
 pub fn configured(r: *git.Run, scope: git.ConfigScope) !?t.Signing {
     const option = scope.option();
-    const commits = try r.configLine(&.{ "config", option, "--type=bool", "--get", nameOf(.commitGpgSign) });
-    const tags = try r.configLine(&.{ "config", option, "--type=bool", "--get", nameOf(.tagGpgSign) });
-    const key = try r.configLine(&.{ "config", option, "--get", nameOf(.userSigningKey) });
-    const format = try r.configLine(&.{ "config", option, "--get", nameOf(.gpgFormat) });
-    const allowed = try r.configLine(&.{ "config", option, "--get", nameOf(.gpgSshAllowedSignersFile) });
-    if (commits == null and tags == null and key == null and format == null and allowed == null) return null;
+    const listed = try r.config(&.{ "config", option, "--null", "--get-regexp", signing_pattern }) orelse return null;
+    var commits: Flag = .{};
+    var tags: Flag = .{};
+    var key: ?[]const u8 = null;
+    var format: ?[]const u8 = null;
+    var allowed: ?[]const u8 = null;
+    var entries: branch_config.Entries = .of(listed);
+    while (entries.next()) |entry| {
+        // A key set without a value has none, as `git config --get` prints it.
+        const text = std.mem.trimEnd(u8, entry.value orelse "", "\r\n");
+        if (isKey(entry.key, .commitGpgSign)) {
+            commits.take(entry.value);
+        } else if (isKey(entry.key, .tagGpgSign)) {
+            tags.take(entry.value);
+        } else if (isKey(entry.key, .userSigningKey)) {
+            key = text;
+        } else if (isKey(entry.key, .gpgFormat)) {
+            format = text;
+        } else if (isKey(entry.key, .gpgSshAllowedSignersFile)) {
+            allowed = text;
+        }
+    }
+    const signs_commits = try commits.read(r, option, .commitGpgSign);
+    const signs_tags = try tags.read(r, option, .tagGpgSign);
     return .{
-        .commits = if (commits) |on| std.mem.eql(u8, on, "true") else false,
-        .tags = if (tags) |on| std.mem.eql(u8, on, "true") else false,
+        .commits = signs_commits,
+        .tags = signs_tags,
         .key = if (key) |id| (if (id.len == 0) null else .{ .format = formatOf(format), .id = id }) else null,
         .allowedSigners = if (allowed) |path| (if (path.len == 0) null else path) else null,
     };
+}
+
+/// Whether `listed`, a key as `git config --get-regexp` names it, is `key`.
+fn isKey(listed: []const u8, key: t.ConfigKey) bool {
+    return std.ascii.eqlIgnoreCase(listed, nameOf(key));
+}
+
+/// A key of git's config that is true or false, read from its values in their order.
+const Flag = struct {
+    /// What its last value says.
+    on: bool = false,
+    /// One of its values is none of the words `truthOf` reads.
+    other: bool = false,
+
+    fn take(flag: *Flag, value: ?[]const u8) void {
+        if (truthOf(value)) |on| flag.on = on else flag.other = true;
+    }
+
+    /// Whether it is true. Where one of its values is none of the words `truthOf` reads, git reads
+    /// them, as `git config --type=bool --get` does: as a number, or as a failure, in git's words.
+    fn read(flag: Flag, r: *git.Run, option: []const u8, key: t.ConfigKey) !bool {
+        if (!flag.other) return flag.on;
+        const said = try r.configLine(&.{ "config", option, "--type=bool", "--get", nameOf(key) }) orelse return false;
+        return std.mem.eql(u8, said, "true");
+    }
+};
+
+/// What git reads as true or false of a value: a key set without one is true, an empty one false,
+/// and `true`, `yes` and `on`, or `false`, `no` and `off`, in any case; null for any other text,
+/// which git reads as a number or refuses.
+fn truthOf(value: ?[]const u8) ?bool {
+    const text = value orelse return true;
+    if (text.len == 0) return false;
+    for ([_][]const u8{ "true", "yes", "on" }) |word| if (std.ascii.eqlIgnoreCase(text, word)) return true;
+    for ([_][]const u8{ "false", "no", "off" }) |word| if (std.ascii.eqlIgnoreCase(text, word)) return false;
+    return null;
+}
+
+test truthOf {
+    try std.testing.expectEqual(true, truthOf(null));
+    try std.testing.expectEqual(false, truthOf(""));
+    try std.testing.expectEqual(true, truthOf("Yes"));
+    try std.testing.expectEqual(false, truthOf("OFF"));
+    try std.testing.expectEqual(null, truthOf("1"));
+    try std.testing.expectEqual(null, truthOf("true\n"));
 }
 
 /// The kind of key `gpg.format` names: GPG's where it names none, or one GitDesk doesn't know.

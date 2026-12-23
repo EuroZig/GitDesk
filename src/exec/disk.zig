@@ -43,6 +43,14 @@ pub fn exists(io: Io, path: []const u8) Io.Cancelable!bool {
     return true;
 }
 
+/// `path`, which is absolute, as the system names it, without the links on the way to it, in
+/// `arena`.
+pub fn realPath(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const len = try Io.Dir.realPathFileAbsolute(io, path, &buffer);
+    return arena.dupe(u8, buffer[0..len]);
+}
+
 /// What was refused.
 pub const Act = enum {
     /// A file read.

@@ -49,9 +49,9 @@ pub fn readVersion(work: *Work) !t.GitVersion {
 /// repository starts on, if it names one, and how it signs.
 pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     try work.inGlobalConfig();
-    const name = try configValue(work, "user.name");
-    const email = try configValue(work, "user.email");
-    const branch = try configValue(work, "init.defaultBranch");
+    const name = try configValue(work, .userName);
+    const email = try configValue(work, .userEmail);
+    const branch = try configValue(work, .initDefaultBranch);
     return .{
         .identity = if (name.len == 0 and email.len == 0) null else .{ .name = name, .email = email },
         .defaultBranch = if (branch.len == 0) null else branch,
@@ -60,8 +60,8 @@ pub fn readIdentity(work: *Work) !t.MaybeIdentity {
 }
 
 /// A value of git's global config, empty if it is not set.
-fn configValue(work: *Work, key: []const u8) ![]const u8 {
-    return try work.run.configLine(&.{ "config", "--global", "--get", key }) orelse "";
+fn configValue(work: *Work, key: t.ConfigKey) ![]const u8 {
+    return try work.run.configLine(&.{ "config", "--global", "--get", signing.nameOf(key) }) orelse "";
 }
 
 /// Writes a value of git's global config; an empty key to sign with, or kind of it, is unset.
@@ -90,7 +90,16 @@ fn snapshotOf(work: *Work, read: t.StatusRead) !t.Status {
     try work.in(path);
     // What a run watching this working tree saw so far is in this read.
     work.watcher.reading(work.io, path);
-    const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
+    // The folder as git names it, without the links on the way to it; none where it can't be
+    // resolved, as where it is gone.
+    const real = if (!std.fs.path.isAbsolute(read.repository))
+        null
+    else
+        disk.realPath(work.arena, work.io, read.repository) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            else => null,
+        };
+    const listed: status_of.Named = .{ .git = real, .named = read.repository };
     const version = work.x.nextVersion();
     const commits: @import("history.zig").Span = .{ .limit = read.commits, .order = read.order };
     const totals = &work.x.totals;
@@ -98,15 +107,6 @@ fn snapshotOf(work: *Work, read: t.StatusRead) !t.Status {
     // Of the branches pinned, those the repository lacks are gone (ADR 0293).
     status.gonePinned = try status_of.gonePinned(work.arena, status.branches, read.pinned);
     return status;
-}
-
-/// `path` without the links on the way to it, as git names a folder; null where it can't be
-/// resolved, as where it is gone.
-fn realPath(work: *Work, path: []const u8) std.mem.Allocator.Error!?[]const u8 {
-    if (!std.fs.path.isAbsolute(path)) return null;
-    var buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const len = Io.Dir.realPathFileAbsolute(work.io, path, &buffer) catch return null;
-    return try work.arena.dupe(u8, buffer[0..len]);
 }
 
 /// The top of the working tree that holds the folder `path`; none where git refuses its repository
@@ -169,8 +169,11 @@ fn folderOf(work: *Work, path: []const u8) ?[]const u8 {
 /// worktree of it; null where it is the main one, or the repository has no working tree of its
 /// own.
 fn mainOf(work: *Work) !?[]const u8 {
-    const common = try work.run.line(&.{ "rev-parse", "--path-format=absolute", "--git-common-dir" });
-    const own = try work.run.line(&.{ "rev-parse", "--path-format=absolute", "--git-dir" });
+    // git prints a line for each, in the order they are asked for.
+    const named = try work.run.out(&.{ "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir" });
+    var lines = std.mem.tokenizeAny(u8, named, "\r\n");
+    const common = lines.next() orelse return null;
+    const own = lines.next() orelse common;
     if (std.mem.eql(u8, common, own)) return null;
     if (!std.mem.eql(u8, std.fs.path.basename(common), ".git")) return null;
     return std.fs.path.dirname(common);
@@ -190,14 +193,11 @@ pub fn initialize(work: *Work, path: []const u8) !t.Path {
         return work.run.fail("{s} already holds a repository", .{path});
     } else |_| {}
     try work.inGlobalConfig();
-    const configured = try configValue(work, "init.defaultBranch");
+    const configured = try configValue(work, .initDefaultBranch);
     const branch = if (configured.len == 0) t.new_repository_branch else configured;
-    cwd.createDirPath(work.io, path) catch |e| {
-        const why = disk.why(e, .make) orelse return e;
-        return work.run.fail("the folder {s} can't be created, as {s}", .{ path, why });
-    };
+    try work.makeFolder(path);
     try work.inNew(path);
-    const setting = try std.mem.concat(work.arena, u8, &.{ "init.defaultBranch=", branch });
+    const setting = try std.mem.concat(work.arena, u8, &.{ signing.nameOf(.initDefaultBranch), "=", branch });
     _ = try work.run.out(&.{ "-c", setting, "init", "--quiet" });
     return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };
 }

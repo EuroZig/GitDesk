@@ -210,11 +210,17 @@ pub const Work = struct {
     /// run in the folder of the app's state, in no repository.
     pub fn inGlobalConfig(work: *Work) !void {
         const folder = work.x.store.dir;
-        Io.Dir.cwd().createDirPath(work.io, folder) catch |e| {
-            const why = disk.why(e, .make) orelse return e;
-            return work.run.fail("the folder {s} can't be created, as {s}", .{ folder, why });
-        };
+        try work.makeFolder(folder);
         work.run = work.run.in(folder);
+    }
+
+    /// Makes the folder `path`, with the folders on the way to it, where they are missing; one the
+    /// disk refuses fails with words that name it.
+    pub fn makeFolder(work: *Work, path: []const u8) !void {
+        Io.Dir.cwd().createDirPath(work.io, path) catch |e| {
+            const why = disk.why(e, .make) orelse return e;
+            return work.run.fail("the folder {s} can't be created, as {s}", .{ path, why });
+        };
     }
 
     /// Writes `data` to the file at `path`, in place of what it held; one the disk refuses fails
@@ -272,12 +278,6 @@ pub const Work = struct {
 
     fn tellProgress(ctx: *anyopaque, progress: git.Progress) void {
         const job: *Job = @ptrCast(@alignCast(ctx));
-        switch (job.effect) {
-            inline else => |effect| {
-                if (M.ProgressOf(effect) != t.Progress) return;
-                const data: t.Progress = .{ .phase = progress.phase, .percent = progress.percent };
-                job.progress(@unionInit(M.Progress, @tagName(effect), data));
-            },
-        }
+        shared.tellProgress(job, .{ .phase = progress.phase, .percent = progress.percent });
     }
 };

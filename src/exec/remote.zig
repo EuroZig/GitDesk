@@ -62,11 +62,8 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     const path = request.path;
     if (!std.fs.path.isAbsolute(path)) return work.run.fail("{s} is not an absolute path", .{path});
     const parent = std.fs.path.dirname(path) orelse return work.run.fail("{s} has no folder around it", .{path});
+    try work.makeFolder(parent);
     const cwd = Io.Dir.cwd();
-    cwd.createDirPath(work.io, parent) catch |e| {
-        const why = disk.why(e, .make) orelse return e;
-        return work.run.fail("the folder {s} can't be created, as {s}", .{ parent, why });
-    };
     const before = try folderOf(work.io, path);
     if (before == .full) return work.run.fail("{s} already exists, and is no empty folder", .{path});
     // The folder around the clone, with the environment of the repository it becomes.
@@ -131,8 +128,8 @@ pub fn removeRemote(work: *Work, request: t.Remote) !void {
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
     const url = try work.run.configLine(&.{ "config", "--get", "remote.origin.url" });
-    const name = try work.run.configLine(&.{ "config", "--local", "--get", "user.name" });
-    const email = try work.run.configLine(&.{ "config", "--local", "--get", "user.email" });
+    const name = try work.run.configLine(&.{ "config", "--local", "--get", signing.nameOf(.userName) });
+    const email = try work.run.configLine(&.{ "config", "--local", "--get", signing.nameOf(.userEmail) });
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
     const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, disk.read_limit) catch |e| switch (e) {
         error.FileNotFound => "",
@@ -157,11 +154,11 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
     try work.inSubject();
     const r = &work.run;
     if (request.identity) |who| {
-        _ = try r.out(&.{ "config", "--local", "user.name", who.name });
-        _ = try r.out(&.{ "config", "--local", "user.email", who.email });
+        _ = try r.out(&.{ "config", "--local", signing.nameOf(.userName), who.name });
+        _ = try r.out(&.{ "config", "--local", signing.nameOf(.userEmail), who.email });
         return;
     }
-    for ([_][]const u8{ "user.name", "user.email" }) |key| try r.unsetConfig(.local, key);
+    for ([_]t.ConfigKey{ .userName, .userEmail }) |key| try r.unsetConfig(.local, signing.nameOf(key));
 }
 
 /// Fetches the remotes `request.remotes` names: the remote of `request.branch`, one by its name, or

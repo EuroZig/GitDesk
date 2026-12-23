@@ -173,26 +173,30 @@ Why: [ADR 0042](adr/index.md#0042).
     words kept while other commands run, `Run.kept`; a word quoted for the shell,
     `git.shellQuoted`; the commit a rev names, `Run.commitOf`; the ref and the branch HEAD is on,
     `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
-    `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the name git reads as a
-    branch or a tag where a ref of the other kind has its name, `Run.refName`; texts sorted by
-    their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host and its port,
-    `git.urlOf`), the words of a disk's error, the saved state, a patch read into the machine's
-    types, what the status reads, each by what it reads, into the machine's types (the refs and
-    the counts of the branches against HEAD, what git's config says of the branches, the parent
-    each is stacked on and what it lacks of it among it, what waits and where it stands, the
-    history and its count), and the authors of every branch and one author's commits by week;
+    `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the newest commit several
+    commits descend from, `Run.mergeBase`; a git that can't be started, `Run.notFound`; the name
+    git reads as a branch or a tag where a ref of the other kind has its name, `Run.refName`;
+    texts sorted by their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host
+    and its port, `git.urlOf`), the words of a disk's error and a path without its links
+    (`disk.realPath`), the saved state, a patch read into the machine's types, what the status
+    reads, each by what it reads, into the machine's types (the refs and the counts of the
+    branches against HEAD, what git's config says of the branches, the parent each is stacked on
+    and what it lacks of it among it, what waits and where it stands, the history and its
+    count), and the authors of every branch and one author's commits by week;
   - `diff_syntax.zig`: where a side of a diff is read from and its reader (`Source`), and the
     colours of a diff's lines, its two sides read and tokenised, on the tokeniser
     (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
     read from a side of the diff and its width and height from its header;
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
-    the time a side of a diff is coloured for among it;
+    the time a side of a diff is coloured for among it, and the progress of a job told to it
+    (`shared.tellProgress`);
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
   - `lfs_patterns.zig` and `stash_entries.zig`: the patterns `.gitattributes` stores with Git
     LFS, and git's stack of stashes read into the entries that name a branch;
   - `work.zig`: `Work`, one effect on its way through its executor, with the files it writes in
-    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`), and
+    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`), the
+    folders it makes (`Work.makeFolder`), and
     what a program other than git prints, run with git's environment (`Work.printed`);
   - the files of the commands, their effects each a function of a `Work` and its request:
     `submodules.zig`, `tags.zig` and others that build on no other command's file, and those that

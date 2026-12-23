@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const shared = @import("shared.zig");
+const git = @import("git.zig");
 const branches = @import("branches.zig");
 const conflicts = @import("conflicts.zig");
 const Work = @import("work.zig").Work;
@@ -41,7 +42,7 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
             // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them.
             try conflicts.commitSquash(r);
         },
-        .rebase => try rebase(work, request.branch),
+        .rebase => try rebaseOnto(r, request.branch),
     }
 }
 
@@ -49,7 +50,12 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
 /// of it. Changes of the working tree make git refuse, and nothing changes.
 pub fn rebase(work: *Work, branch: []const u8) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "rebase", "--end-of-options", try work.run.refName(.heads, branch) });
+    try rebaseOnto(&work.run, branch);
+}
+
+/// Rebases the current branch onto `branch`, as `rebase` does, in the working tree `r` runs in.
+fn rebaseOnto(r: *git.Run, branch: []const u8) !void {
+    _ = try r.out(&.{ "rebase", "--end-of-options", try r.refName(.heads, branch) });
 }
 
 /// Checks out the branch `request.branch` if it is not the current one, and
@@ -108,12 +114,8 @@ fn oldestFirst(work: *Work, shas: []const []const u8) ![]const []const u8 {
 
     // The walk goes back to the newest commit they all descend from, and no further; commits
     // with none in common are walked to their first commits.
-    const common_args: []const []const u8 = &.{ "merge-base", "--octopus", "--end-of-options" };
-    const base_args = try std.mem.concat(a, []const u8, &.{ common_args, full });
-    const base = try r.exec(base_args);
-    if (base.code > 1) return r.failed(base_args, base);
-    const common = std.mem.trim(u8, base.stdout, " \r\n");
-    const bound: []const []const u8 = if (common.len != 0) &.{try a.print("^{s}^@", .{common})} else &.{};
+    const common = try r.mergeBase(full);
+    const bound: []const []const u8 = if (common) |sha| &.{try a.print("^{s}^@", .{sha})} else &.{};
     const walk_args: []const []const u8 = &.{ "rev-list", "--topo-order", "--reverse", "--end-of-options" };
     const history = try r.lines(try std.mem.concat(a, []const u8, &.{ walk_args, full, bound }));
 

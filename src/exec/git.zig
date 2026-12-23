@@ -701,11 +701,7 @@ pub const Run = struct {
             error.OutOfMemory => return error.OutOfMemory,
             // What is not there is looked for: git, then the folder it runs in.
             else => {
-                if (!runs(r.io, r.git.program)) {
-                    r.cause = try r.arena.print("git was not found at {s}", .{r.git.program});
-                    r.git_failed = false;
-                    return error.GitNotFound;
-                }
+                if (!runs(r.io, r.git.program)) return r.notFound();
                 Io.Dir.cwd().access(r.io, r.cwd, .{}) catch
                     return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd});
                 const why = disk.why(e, .start) orelse return e;
@@ -987,6 +983,21 @@ pub const Run = struct {
         r.cause = r.arena.print(fmt, args) catch return error.OutOfMemory;
         r.git_failed = false;
         return error.GitFailed;
+    }
+
+    /// Fails as `GitNotFound`: the git the settings name can't be started.
+    pub fn notFound(r: *Run) Error {
+        r.cause = r.arena.print("git was not found at {s}", .{r.git.program}) catch return error.OutOfMemory;
+        r.git_failed = false;
+        return error.GitNotFound;
+    }
+
+    /// The newest commit all of `commits` descend from, by its full sha, as
+    /// `git merge-base --octopus` finds it; null where they have none in common, which git says with
+    /// exit code 1.
+    pub fn mergeBase(r: *Run, commits: []const []const u8) Error!?[]const u8 {
+        const named: []const []const u8 = &.{ "merge-base", "--octopus", "--end-of-options" };
+        return r.configLine(try std.mem.concat(r.arena, []const u8, &.{ named, commits }));
     }
 };
 

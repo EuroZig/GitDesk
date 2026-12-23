@@ -7701,6 +7701,42 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     try expectEqual(.unchecked, (try signatureIn(s, repo, head)).?.check);
 }
 
+test "the signing of a config is each key's last value, read as git reads it, in that config alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // Set twice, the last value holds: an empty one is false, a key without a value is true.
+    _ = try s.git("work", &.{ "config", "--local", "--add", "commit.gpgSign", "true" });
+    _ = try s.git("work", &.{ "config", "--local", "--add", "commit.gpgSign", "" });
+    _ = try s.git("work", &.{ "config", "--local", "--add", "user.signingKey", "first" });
+    _ = try s.git("work", &.{ "config", "--local", "--add", "user.signingKey", "second" });
+    _ = try s.git("work", &.{ "config", "--local", "gpg.format", "SSH" });
+    // A value that spans lines loses the line ends at its end alone.
+    _ = try s.git("work", &.{ "config", "--local", "gpg.ssh.allowedSignersFile", "one\ntwo\n" });
+    const config = try s.read("work/.git/config");
+    try s.write("work/.git/config", try std.mem.concat(s.arena(), u8, &.{ config, "[tag]\n\tgpgSign\n" }));
+    // The global config signs commits, and names a key of its own: it is not the repository's.
+    _ = try s.git("", &.{ "config", "--global", "commit.gpgSign", "true" });
+    _ = try s.git("", &.{ "config", "--global", "user.signingKey", "global" });
+    const own = (try s.call(.@"Git.RepositorySettings", repo, {})).signing.?;
+    try expect(!own.commits and own.tags);
+    try expectEqualStrings("second", own.key.?.id);
+    try expectEqual(.ssh, own.key.?.format);
+    try expectEqualStrings("one\ntwo", own.allowedSigners.?);
+    const global = (try s.call(.@"Git.Identity", null, {})).signing;
+    try expect(global.commits and !global.tags);
+    try expectEqualStrings("global", global.key.?.id);
+    try expectEqual(.openpgp, global.key.?.format);
+
+    // A number is true where it is not 0, as git reads it.
+    _ = try s.git("work", &.{ "config", "--local", "--add", "commit.gpgSign", "2" });
+    try expect((try s.call(.@"Git.RepositorySettings", repo, {})).signing.?.commits);
+    // A value git can't read as true or false fails in git's words, a value before the last too.
+    _ = try s.git("work", &.{ "config", "--local", "--add", "commit.gpgSign", "maybe" });
+    _ = try s.git("work", &.{ "config", "--local", "--add", "commit.gpgSign", "true" });
+    try expectSays(try s.expectFailure(.@"Git.RepositorySettings", repo, {}), "bad boolean config value");
+}
+
 /// The message of a plain commit whose summary is `summary`.
 /// The signature of the commit `sha` of `repo`, as the diff of it reads it.
 fn signatureIn(s: *Sandbox, repo: []const u8, sha: []const u8) !?t.Signature {

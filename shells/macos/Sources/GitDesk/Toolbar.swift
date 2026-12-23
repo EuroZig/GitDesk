@@ -86,7 +86,6 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         }
         super.init()
         navigationRow = row([back, forward], spacing: 0)
-        navigationRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         syncSpinner.style = .spinning
         syncSpinner.controlSize = .small
         syncSpinner.isHidden = true
@@ -94,11 +93,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         repositoryRow = row([repository.button])
         diffSettingsRow = row([diffSettings])
         newIssueRow = row([newIssue, syncSpinner, syncIssues], spacing: 2)
-        newIssueRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         compareRow = row([compare.button])
-        compareRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         issuesLayoutRow = row([issuesLayout.control])
-        issuesLayoutRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
+        for glass in [navigationRow, newIssueRow, compareRow, issuesLayoutRow] {
+            glass.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
+        }
         // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)

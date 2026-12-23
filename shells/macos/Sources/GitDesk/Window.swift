@@ -135,23 +135,25 @@ final class WindowContent: NSSplitViewController {
             put(view, in: detailHost)
             shownViews = [view]
         case let .panes(list, detail, leastList, leastDetail):
-            if !paned { side([sidebarItem, listItem, detailItem]) }
-            // The sidebar collapses before the panes take least widths the window has no room for.
-            leastPanes = leastList + leastDetail + 2 * splitView.dividerThickness
-            fit(width: view.window?.frame.width ?? 1100)
-            listItem.minimumThickness = leastList
-            detailItem.minimumThickness = leastDetail
-            put(list, in: listHost)
-            put(detail, in: detailHost)
-            shownViews = [list, detail]
+            beside([(listItem, listHost, list, leastList), (detailItem, detailHost, detail, leastDetail)])
         case let .wide(pane, least):
-            if splitViewItems.count != 2 { side([sidebarItem, detailItem]) }
-            leastPanes = least + splitView.dividerThickness
-            fit(width: view.window?.frame.width ?? 1100)
-            detailItem.minimumThickness = least
-            put(pane, in: detailHost)
-            shownViews = [pane]
+            beside([(detailItem, detailHost, pane, least)])
         }
+    }
+
+    /// Puts each of `panes` in its item beside the sidebar, its host holding its view, at least
+    /// `least` wide. The sidebar collapses before the panes take least widths the window has no
+    /// room for.
+    private func beside(_ panes: [(item: NSSplitViewItem, host: NSView, view: NSView, least: CGFloat)]) {
+        let items = [sidebarItem] + panes.map(\.item)
+        if !splitViewItems.elementsEqual(items, by: ===) { side(items) }
+        leastPanes = panes.map(\.least).reduce(0, +) + CGFloat(panes.count) * splitView.dividerThickness
+        fit(width: view.window?.frame.width ?? 1100)
+        for pane in panes {
+            pane.item.minimumThickness = pane.least
+            put(pane.view, in: pane.host)
+        }
+        shownViews = panes.map(\.view)
     }
 
     /// The sidebar and `items` beside it, which take the widths they begin with once laid out.

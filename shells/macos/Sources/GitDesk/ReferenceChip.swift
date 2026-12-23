@@ -189,10 +189,7 @@ final class ReferenceChip: NSTextAttachment {
                 let path = NSBezierPath(roundedRect: shape, xRadius: Self.radius, yRadius: Self.radius)
                 fill.setFill()
                 path.fill()
-                let contrast: [NSAppearance.Name] = [.accessibilityHighContrastAqua,
-                                                     .accessibilityHighContrastDarkAqua]
-                let appearance = NSAppearance.currentDrawing()
-                if let best = appearance.bestMatch(from: contrast + [.aqua, .darkAqua]), contrast.contains(best) {
+                if NSAppearance.currentDrawing().increasesContrast {
                     tint.setStroke()
                     let outline = NSBezierPath(roundedRect: shape.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius,
                                                yRadius: Self.radius)

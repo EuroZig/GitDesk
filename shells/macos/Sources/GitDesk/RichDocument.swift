@@ -394,7 +394,7 @@ enum RichText {
     /// Where the text of a paragraph of `style` starts.
     static func indent(of style: BlockStyle) -> CGFloat {
         CGFloat(style.shape.quoteDepth) * quoteIndent + CGFloat(style.shape.listDepth) * listIndent
-            + (style.multiline && style.kind == GD_BlockKind_codeBlock ? codeInset : 0)
+            + (style.kind == GD_BlockKind_codeBlock ? codeInset : 0)
     }
 
     /// The font of a text of `style` with its styles.
@@ -407,7 +407,7 @@ enum RichText {
             : NSFont.systemFont(ofSize: size, weight: weight)
         if italic {
             let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic))
-            font = NSFont(descriptor: descriptor, size: size) ?? font
+            font = NSFont(descriptor: descriptor, size: font.pointSize) ?? font
         }
         return font
     }

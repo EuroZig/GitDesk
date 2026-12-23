@@ -115,11 +115,11 @@ final class AreaCell: IconCell {
 final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
 
-    /// What the button of a group adds: its action, what sends it, and its help.
+    /// What the button of a group adds: its action, what sends it, and the words of its help.
     struct Adds {
         let action: gd_action_id
         let send: Send
-        let help: String
+        let help: gd_text_id
     }
 
     private let core: Core
@@ -206,8 +206,9 @@ final class GroupCell: NSTableCellView {
         add.alphaValue = 0
         add.setAccessibilityIdentifier("\(identifier).new")
         add.stands = adds?.action
-        add.help = adds?.help
-        add.setAccessibilityLabel(adds?.help)
+        let help = adds.map { text($0.help) }
+        add.help = help
+        add.setAccessibilityLabel(help)
         let core = core
         add.run = { if let adds { core.send(adds.send) } }
     }
@@ -270,9 +271,7 @@ final class SidebarRowView: NSTableRowView {
             let radius = SidebarRowView.radius
             NSColor.tertiaryLabelColor.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-            let contrast: [NSAppearance.Name] = [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
-            guard let match = effectiveAppearance.bestMatch(from: contrast + [.aqua, .darkAqua]),
-                  contrast.contains(match) else { return }
+            guard effectiveAppearance.increasesContrast else { return }
             NSColor.labelColor.setStroke()
             let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5,
                                       yRadius: radius - 0.5)
@@ -377,5 +376,14 @@ final class BranchCell: IconCell {
         }
         setAccessibilityIdentifier(identifier)
         fit()
+    }
+}
+
+extension NSAppearance {
+    /// Whether it is one of Increase Contrast, light or dark: the current branch's background and a
+    /// reference's chip draw a border in it.
+    var increasesContrast: Bool {
+        let contrast: [NSAppearance.Name] = [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
+        return bestMatch(from: contrast + [.aqua, .darkAqua]).map(contrast.contains) ?? false
     }
 }

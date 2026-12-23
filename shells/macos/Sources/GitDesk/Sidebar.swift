@@ -58,12 +58,19 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private let milestones = OutlineRows<MilestoneEntry>(keeping: .open)
     /// An area's item, one object per area, kept between events as an outline view needs.
     private var rows: [UInt32: Row] = [:]
-    private let pinnedGroup = Group("pinned")
-    private let group = Group("branches")
-    private let remoteGroup = Group("remoteBranches")
-    private let worktreeGroup = Group("worktrees")
-    private let submoduleGroup = Group("submodules")
-    private let milestoneGroup = Group("milestones")
+    private let pinnedGroup = Group("pinned", title: GD_TEXT_pinned)
+    private let group = Group("branches", title: GD_TEXT_branches)
+    private let remoteGroup = Group("remoteBranches", title: GD_TEXT_remote_branches,
+                                    adds: .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
+                                                help: GD_TEXT_add_remote_ellipsis))
+    private let worktreeGroup = Group("worktrees", title: GD_TEXT_worktrees,
+                                      adds: .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
+                                                  help: GD_TEXT_add_worktree_ellipsis))
+    private let submoduleGroup = Group("submodules", title: GD_TEXT_submodules,
+                                       adds: .init(action: GD_ACTION_submodule_add_open,
+                                                   send: gd_send_submodule_add_open,
+                                                   help: GD_TEXT_add_submodule_ellipsis))
+    private let milestoneGroup = Group("milestones", title: GD_TEXT_milestones)
     /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
     /// and its groups closed across launches (docs/adr/index.md#0215).
     private var repository: String?
@@ -87,11 +94,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// full refs, never meet, as a branch pinned is not in Branches.
     private typealias BranchRows = OutlineRows<BranchEntry>
 
-    /// A group's header, by the name of its identifier, `sidebar.<name>`, which keeps it closed.
+    /// A group's header, by the name of its identifier, `sidebar.<name>`, which keeps it closed, with
+    /// its title and what its button adds, where it has one.
     private final class Group {
         let name: String
-        init(_ name: String) {
+        let title: gd_text_id
+        let adds: GroupCell.Adds?
+        init(_ name: String, title: gd_text_id, adds: GroupCell.Adds? = nil) {
             self.name = name
+            self.title = title
+            self.adds = adds
         }
     }
 
@@ -310,18 +322,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         view = scroll
     }
 
-    /// The name of an area in the identifiers of its row: `sidebar.<name>`.
-    static func name(_ area: gd_Area) -> String {
-        switch area {
-        case GD_Area_history: "history"
-        case GD_Area_issues: "issues"
-        case GD_Area_stash: "stash"
-        case GD_Area_reflog: "reflog"
-        case GD_Area_files: "files"
-        case GD_Area_authors: "authors"
-        case GD_Area_refs: "refs"
-        default: "changes"
-        }
+    /// The name of an area in the identifiers of its row, `sidebar.<name>`: that of its symbol.
+    private static func name(_ area: gd_Area) -> String {
+        symbol(area).rawValue
     }
 
     private static func symbol(_ area: gd_Area) -> SidebarIcon {
@@ -403,11 +406,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             }
         }
         if milestones.rows.contains(where: \.selected) { groups.mark(milestoneGroup.name, open: true) }
-        let shownGroups = [(milestoneGroup, milestones.rows.count), (worktreeGroup, worktrees.rows.count),
-                           (submoduleGroup, submodules.rows.count),
-                           (pinnedGroup, pinned.rows.count), (group, branches.rows.count),
-                           (remoteGroup, remoteBranches.rows.count)]
-        for (header, rows) in shownGroups where rows > 0 {
+        for header in shownGroups() {
             if groups.isOpen(header.name) {
                 outline.expandItem(header)
             } else {
@@ -462,11 +461,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             rows[area.area.rawValue] = row
             return row
         }
-        let shownGroups: [(Group, Int)] = [(milestoneGroup, milestones.rows.count), (pinnedGroup, pinned.rows.count),
-                                           (group, branches.rows.count), (remoteGroup, remoteBranches.rows.count),
-                                           (worktreeGroup, worktrees.rows.count),
-                                           (submoduleGroup, submodules.rows.count)]
-        return areaRows + shownGroups.filter { $0.1 > 0 }.map(\.0)
+        return areaRows + shownGroups()
+    }
+
+    /// The groups that list rows, from the top down.
+    private func shownGroups() -> [Group] {
+        let counted: [(Group, Int)] = [(milestoneGroup, milestones.rows.count), (pinnedGroup, pinned.rows.count),
+                                       (group, branches.rows.count), (remoteGroup, remoteBranches.rows.count),
+                                       (worktreeGroup, worktrees.rows.count), (submoduleGroup, submodules.rows.count)]
+        return counted.filter { $0.1 > 0 }.map(\.0)
     }
 
     /// The group of branches that lists the rows under `item`, its header or a remote's or a
@@ -553,22 +556,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let header = item as? Group {
             let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
                 ?? GroupCell(core: core)
-            let title = header === worktreeGroup ? text(GD_TEXT_worktrees)
-                : header === submoduleGroup ? text(GD_TEXT_submodules)
-                : header === milestoneGroup ? text(GD_TEXT_milestones)
-                : header === remoteGroup ? text(GD_TEXT_remote_branches)
-                : header === pinnedGroup ? text(GD_TEXT_pinned) : text(GD_TEXT_branches)
-            let adds: GroupCell.Adds? = header === worktreeGroup
-                ? .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
-                        help: text(GD_TEXT_add_worktree_ellipsis))
-                : header === remoteGroup
-                ? .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
-                        help: text(GD_TEXT_add_remote_ellipsis))
-                : header === submoduleGroup
-                ? .init(action: GD_ACTION_submodule_add_open, send: gd_send_submodule_add_open,
-                        help: text(GD_TEXT_add_submodule_ellipsis))
-                : nil
-            cell.show(title, identifier: "sidebar.\(header.name)", adds: adds)
+            cell.show(text(header.title), identifier: "sidebar.\(header.name)", adds: header.adds)
             if let shown { cell.enable(shown) }
             return cell
         }
@@ -639,7 +627,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         } else if let picked = entry(of: item), let branch = picked.branch, !picked.selected,
                   shown?.can(picked.remote == nil ? GD_ACTION_branch_show : GD_ACTION_remoteBranch_show) == true {
             if let remote = picked.remote {
-                core.send(gd_send_remoteBranch_show) { gd_RemoteBranch(remote: $0(remote), branch: $0(branch)) }
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_show)
             } else {
                 core.send(branch, gd_send_branch_show)
             }
@@ -702,17 +690,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             return
         }
         if let picked = submodule(of: item) {
-            if shown?.can(GD_ACTION_submodule_select) == true {
-                core.send(gd_send_submodule_select) {
-                    gd_Submodule(submodule: $0(picked.path), submoduleFolder: $0(picked.folder))
-                }
-            }
+            if shown?.can(GD_ACTION_submodule_select) == true { send(submodule: picked, gd_send_submodule_select) }
             return
         }
         guard let picked = entry(of: item), let branch = picked.branch else { return }
         if let remote = picked.remote {
             if shown?.can(GD_ACTION_remoteBranch_checkout) == true {
-                core.send(gd_send_remoteBranch_checkout) { gd_RemoteBranch(remote: $0(remote), branch: $0(branch)) }
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_checkout)
             }
         } else if shown?.can(GD_ACTION_branch_checkout) == true {
             core.send(branch, gd_send_branch_checkout)
@@ -733,9 +717,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         if let picked = submodule(of: item) {
             if shown?.can(GD_ACTION_submodule_contextMenu) == true {
-                core.send(gd_send_submodule_contextMenu) {
-                    gd_Submodule(submodule: $0(picked.path), submoduleFolder: $0(picked.folder))
-                }
+                send(submodule: picked, gd_send_submodule_contextMenu)
             }
             return nil
         }
@@ -748,14 +730,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         guard let picked = entry(of: item), let branch = picked.branch else { return nil }
         if let remote = picked.remote {
             if shown?.can(GD_ACTION_remoteBranch_contextMenu) == true {
-                core.send(gd_send_remoteBranch_contextMenu) {
-                    gd_RemoteBranch(remote: $0(remote), branch: $0(branch))
-                }
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_contextMenu)
             }
         } else if shown?.can(GD_ACTION_branch_contextMenu) == true {
             core.send(branch, gd_send_branch_contextMenu)
         }
         return nil
+    }
+
+    /// Sends `send` of the submodule `submodule`.
+    private func send(submodule: SubmoduleEntry, _ send: SendWith<gd_Submodule>) {
+        core.send(send) { gd_Submodule(submodule: $0(submodule.path), submoduleFolder: $0(submodule.folder)) }
     }
 
     /// The menu of a milestone's row: the submenu Waits For, `menu.waitsFor`, of the milestones it
@@ -813,6 +798,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         guard let branch = dropBranch(info, on: item, child: index), let shas, !shas.isEmpty else { return false }
         core.drag(commits: shas, onto: branch)
         return true
+    }
+}
+
+extension Core {
+    /// Sends `send` of the branch `branch` of the remote `remote`: the sidebar's and the refs'.
+    func send(remote: String, branch: String, _ send: SendWith<gd_RemoteBranch>) {
+        self.send(send) { gd_RemoteBranch(remote: $0(remote), branch: $0(branch)) }
     }
 }
 

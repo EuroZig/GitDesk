@@ -77,6 +77,13 @@ final class SheetWindow: NSWindow {
         if let width { content.width(width) }
         contentView = content
     }
+
+    /// Makes the sheet as large as what it shows.
+    func fit() {
+        guard let content = contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        if contentLayoutRect.size != content.fittingSize { setContentSize(content.fittingSize) }
+    }
 }
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
@@ -165,9 +172,10 @@ class DialogFrame: NSObject, Sheet {
     /// where people are to read first, `readFirst`, as before a destructive action or trusting a
     /// repository: then no button is, and Cancel never is. A confirmation asks before what people
     /// chose, so its button is not styled destructive (docs/ux/macos-conventions.md, "Sheets,
-    /// popovers and alerts").
+    /// popovers and alerts"). The box of the error is drawn where `shown` holds one, but not where
+    /// the dialog says the error itself, `saysError`.
     func show(_ shown: Shown, title: String, message: String?, notice: gd_Notice?, primary: String?,
-              readFirst: Bool = false, canSubmit: Bool) {
+              readFirst: Bool = false, saysError: Bool = false, canSubmit: Bool) {
         self.title.stringValue = title
         self.message.stringValue = message ?? ""
         self.message.isHidden = message?.isEmpty ?? true
@@ -177,7 +185,7 @@ class DialogFrame: NSObject, Sheet {
         self.notice.stringValue = notice.map { text($0.text) } ?? ""
         self.notice.isHidden = notice == nil
         error.stringValue = shown.error?.cause ?? ""
-        errorBox.isHidden = shown.error == nil
+        errorBox.isHidden = saysError || shown.error == nil
         self.primary.title = primary ?? ""
         self.primary.isHidden = primary == nil
         self.primary.isEnabled = canSubmit
@@ -185,17 +193,7 @@ class DialogFrame: NSObject, Sheet {
         self.primary.keyEquivalent = readFirst ? "" : "\r"
         cancel.keyEquivalent = ""
         cancel.enable(shown)
-        fit()
-    }
-
-    /// Makes the sheet as tall as what it shows.
-    func fit() {
-        guard let content = window.contentView else { return }
-        content.layoutSubtreeIfNeeded()
-        let height = content.fittingSize.height
-        if window.contentLayoutRect.height != height {
-            window.setContentSize(NSSize(width: content.fittingSize.width, height: height))
-        }
+        window.fit()
     }
 }
 
@@ -541,9 +539,37 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
             default: return nil
             }
         }
+
+        /// The field of the branch in a form: its label, the branch a window's form holds with the
+        /// error of the field, and the edit that sets it.
+        typealias Field = (label: String, picked: (Shown) -> (branch: String?, error: String),
+                           edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64)
+
+        /// The field of the branch in the dialog's form.
+        var branch: Field {
+            switch self {
+            case .merge:
+                (text(gd_MergeDialog_label(language, GD_MergeDialog_branch)), { shown in
+                    (gd_form_MergeDialog(shown.window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+                     text(gd_MergeDialog_error(shown.formEntry, GD_MergeDialog_branch)))
+                }, gd_edit_MergeDialog_branch)
+            case .rebase:
+                (text(gd_RebaseDialog_label(language, GD_RebaseDialog_branch)), { shown in
+                    (gd_form_RebaseDialog(shown.window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+                     text(gd_RebaseDialog_error(shown.formEntry, GD_RebaseDialog_branch)))
+                }, gd_edit_RebaseDialog_branch)
+            case .cherryPick:
+                (text(gd_CherryPickDialog_label(language, GD_CherryPickDialog_branch)), { shown in
+                    (gd_form_CherryPickDialog(shown.window)
+                        .flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+                     text(gd_CherryPickDialog_error(shown.formEntry, GD_CherryPickDialog_branch)))
+                }, gd_edit_CherryPickDialog_branch)
+            }
+        }
     }
 
-    private let picks: Picks
+    /// The field of the branch in the form, `Picks.branch`.
+    private let branchField: Picks.Field
     private let form: gd_form_id
     private let newBranch: ActionButton
     private let table: NSTableView
@@ -561,7 +587,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
     init(core: Core, form: gd_form_id, picks: Picks) {
         self.form = form
-        self.picks = picks
+        branchField = picks.branch
         let table = NSTableView()
         let scroll = NSScrollView()
         setUpList(table, in: scroll, column: "branch")
@@ -598,12 +624,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
                    buttons: [newBranch])
         for part in [list, fieldError] { part.widthAnchor.constraint(equalTo: branches.widthAnchor).isActive = true }
         // The list and the popup are named by their fields' labels for VoiceOver.
-        let branchLabel = switch picks {
-        case .merge: gd_MergeDialog_label(language, GD_MergeDialog_branch)
-        case .rebase: gd_RebaseDialog_label(language, GD_RebaseDialog_branch)
-        case .cherryPick: gd_CherryPickDialog_label(language, GD_CherryPickDialog_branch)
-        }
-        table.setAccessibilityLabel(text(branchLabel))
+        table.setAccessibilityLabel(branchField.label)
         table.dataSource = self
         table.delegate = self
         strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text(language, $0)) })
@@ -613,26 +634,10 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         strategy.setAccessibilityLabel(strategyLabel.stringValue)
     }
 
-    /// The branch the form holds, and its error.
-    private func picked(_ shown: Shown) -> (branch: String?, error: String) {
-        let window = shown.window
-        switch picks {
-        case .merge:
-            return (gd_form_MergeDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_MergeDialog_error(shown.formEntry, GD_MergeDialog_branch)))
-        case .rebase:
-            return (gd_form_RebaseDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_RebaseDialog_error(shown.formEntry, GD_RebaseDialog_branch)))
-        case .cherryPick:
-            return (gd_form_CherryPickDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_CherryPickDialog_error(shown.formEntry, GD_CherryPickDialog_branch)))
-        }
-    }
-
     override func render(_ shown: Shown) {
         guard let model = gd_model_as_BranchPickModel(shown.top)?.pointee else { return }
         let listed = texts(model.branches, model.branches_len)
-        let (branch, fieldError) = picked(shown)
+        let (branch, fieldError) = branchField.picked(shown)
         applying = true
         // The table is drawn again only where the branches differ, and selected only where the
         // branch picked moved.
@@ -678,12 +683,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
     func tableViewSelectionDidChange(_: Notification) {
         guard !applying, table.selectedRow >= 0, table.selectedRow < branches.count else { return }
-        let branch = branches[table.selectedRow]
-        switch picks {
-        case .merge: core.edit(form, branch, gd_edit_MergeDialog_branch)
-        case .rebase: core.edit(form, branch, gd_edit_RebaseDialog_branch)
-        case .cherryPick: core.edit(form, branch, gd_edit_CherryPickDialog_branch)
-        }
+        core.edit(form, branches[table.selectedRow], branchField.edit)
     }
 
     @objc private func pickStrategy() {
@@ -966,12 +966,10 @@ final class ErrorSheet: DialogFrame {
     private let readAgain: ActionButton
 
     init(core: Core) {
-        terminal = ActionButton(text(GD_TEXT_open_in_terminal_ellipsis), identifier: "error.terminal") {
-            core.send(gd_send_error_openInTerminal)
-        }
-        readAgain = ActionButton(text(GD_TEXT_try_again), identifier: "error.readAgain") {
-            core.send(gd_send_status_readAgain)
-        }
+        terminal = ActionButton(text(GD_TEXT_open_in_terminal_ellipsis), identifier: "error.terminal",
+                                stands: GD_ACTION_error_openInTerminal) { core.send(gd_send_error_openInTerminal) }
+        readAgain = ActionButton(text(GD_TEXT_try_again), identifier: "error.readAgain",
+                                 stands: GD_ACTION_status_readAgain) { core.send(gd_send_status_readAgain) }
         super.init(core: core, body: [], buttons: [terminal, readAgain])
         message.isSelectable = true
         message.setAccessibilityIdentifier("error.cause")
@@ -979,19 +977,17 @@ final class ErrorSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        terminal.isHidden = !shown.can(GD_ACTION_error_openInTerminal)
-        readAgain.isHidden = !shown.can(GD_ACTION_status_readAgain)
+        offer(terminal, in: shown)
+        offer(readAgain, in: shown)
         let model = gd_model_ErrorDialog(shown.top)?.pointee
         let title = model.map { text($0.title) } ?? ""
         // The cause of the error the dialog holds, which stays while a command it started runs.
         let message = model.map { text($0.message) }
         // A notice the window holds, of another failure, under the cause, as every dialog shows it.
         let notice = model.flatMap { optional($0.has_notice, $0.notice) }
+        // The cause is the message here, which the box of the error would repeat.
         show(shown, title: title, message: message, notice: notice, primary: text(GD_TEXT_close),
-             canSubmit: shown.can(GD_ACTION_dialog_submit))
-        // The cause is the message here: the box of the error goes, and the sheet fits without it.
-        errorBox.isHidden = true
-        fit()
+             saysError: true, canSubmit: shown.can(GD_ACTION_dialog_submit))
     }
 }
 
@@ -1064,9 +1060,7 @@ final class AboutPanel: NSObject, Sheet {
         name.stringValue = text(model.name)
         version.stringValue = text(model.version)
         for button in [releaseNotes, notices] { button.enable(shown) }
-        guard let content = window.contentView else { return }
-        content.layoutSubtreeIfNeeded()
-        window.setContentSize(content.fittingSize)
+        window.fit()
     }
 }
 

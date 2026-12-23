@@ -138,11 +138,7 @@ enum TableLooks {
             }
             out.replaceCharacters(in: NSRange(location: at, length: 1), with: rows)
         }
-        var chips: [(NSRange, ReferenceChip)] = []
-        out.enumerateAttribute(.attachment, in: NSRange(location: 0, length: out.length)) { value, range, _ in
-            if let chip = value as? ReferenceChip { chips.append((range, chip)) }
-        }
-        for (range, chip) in chips.reversed() {
+        for (chip, range) in ReferenceChip.chips(of: out).reversed() {
             var attributes = out.attributes(at: range.location, effectiveRange: nil)
             attributes[.attachment] = nil
             out.replaceCharacters(in: range, with: NSAttributedString(string: chip.run.text, attributes: attributes))

@@ -46,11 +46,9 @@ final class KeyboardShortcutsPanel: NSObject, Sheet, NSTableViewDataSource, NSTa
 
     func render(_ shown: Shown) {
         guard let model = gd_model_KeyboardShortcutsDialog(shown.top)?.pointee else { return }
-        guard let content = window.contentView else { return }
         // The window it is drawn in, once its shell holds it, is titled by the model.
-        content.window?.title = text(model.title)
-        content.layoutSubtreeIfNeeded()
-        window.setContentSize(content.fittingSize)
+        window.contentView?.window?.title = text(model.title)
+        window.fit()
     }
 
     func numberOfRows(in _: NSTableView) -> Int {

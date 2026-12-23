@@ -701,8 +701,8 @@ final class RichLayoutManager: NSLayoutManager {
                              xRadius: 1.5, yRadius: 1.5).fill()
             }
             if style.kind == GD_BlockKind_codeBlock {
-                let inset = CGFloat(style.shape.quoteDepth) * RichText.quoteIndent
-                    + CGFloat(style.shape.listDepth) * RichText.listIndent
+                // The fill starts `codeInset` before the block's text.
+                let inset = RichText.indent(of: style) - RichText.codeInset
                 let last = lineFragmentUsedRect(forGlyphAt: lastGlyph, effectiveRange: nil)
                 NSColor.quaternarySystemFill.setFill()
                 NSBezierPath(roundedRect: NSRect(x: left + inset, y: origin.y + first.minY - 4,

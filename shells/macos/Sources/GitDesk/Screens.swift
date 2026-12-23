@@ -182,7 +182,7 @@ final class NoRepositoriesScreen: Screen {
 
     func render(_ shown: Shown) {
         for button in buttons { button.enable(shown) }
-        list.isHidden = !list.isEnabled
+        list.isHidden = !shown.can(GD_ACTION_repositoryList_open)
     }
 
     func anchor(for view: gd_view_id) -> NSView? {

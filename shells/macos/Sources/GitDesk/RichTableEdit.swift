@@ -144,15 +144,18 @@ extension TableGrid {
     func fixTyping(_ cell: TableCellView) {
         guard let storage = cell.textStorage, cell.row < cells.count, cell.column < aligns.count else { return }
         let at = cell.selectedRange().location
-        var styles: [NSAttributedString.Key: Any]
-        if at > 0, at <= storage.length {
-            styles = storage.attributes(at: at - 1, effectiveRange: nil).filter { RichText.inline.contains($0.key) }
-        } else {
-            styles = cell.typingAttributes.filter { RichText.inline.contains($0.key) }
-        }
-        let style = style(row: cell.row, column: cell.column)
-        styles[.richBlock] = style
-        cell.typingAttributes = styles.merging(TableLooks.looks(style, styles, align: aligns[cell.column])) { $1 }
+        let before = at > 0 && at <= storage.length ? storage.attributes(at: at - 1, effectiveRange: nil)
+            : cell.typingAttributes
+        cell.typingAttributes = typing(before, row: cell.row, column: cell.column)
+    }
+
+    /// The attributes a text with `styles` takes in the cell at `row` and `column`: its inline
+    /// styles, the cell's block and the cell's looks, as `RichText.typing` gives a paragraph's.
+    func typing(_ styles: [NSAttributedString.Key: Any], row: Int, column: Int) -> [NSAttributedString.Key: Any] {
+        var typing = styles.filter { RichText.inline.contains($0.key) }
+        let style = style(row: row, column: column)
+        typing[.richBlock] = style
+        return typing.merging(TableLooks.looks(style, typing, align: aligns[column])) { $1 }
     }
 
     // ---- the keys of a cell ----
@@ -374,11 +377,9 @@ extension TableCellView {
     func toggle(_ style: RichTextView.Style) {
         guard let grid else { return }
         toggle(style) { on in
-            var styles = typingAttributes.filter { RichText.inline.contains($0.key) }
+            var styles = typingAttributes
             styles[style.key] = on ? true : nil
-            let block = grid.style(row: row, column: column)
-            styles[.richBlock] = block
-            typingAttributes = styles.merging(TableLooks.looks(block, styles, align: grid.aligns[column])) { $1 }
+            typingAttributes = grid.typing(styles, row: row, column: column)
             grid.attachment?.host?.moved()
         }
     }
@@ -471,11 +472,8 @@ extension TableCellView {
         let line = NSMutableAttributedString()
         pasted.enumerateAttributes(in: NSRange(location: 0, length: pasted.length)) { attributes, range, _ in
             let words = TableCellView.oneLine((pasted.string as NSString).substring(with: range))
-            var styles = attributes.filter { RichText.inline.contains($0.key) }
-            let block = grid.style(row: row, column: column)
-            styles[.richBlock] = block
-            line.append(NSAttributedString(string: words, attributes: styles.merging(
-                TableLooks.looks(block, styles, align: grid.aligns[column])) { $1 }))
+            line.append(NSAttributedString(string: words,
+                                           attributes: grid.typing(attributes, row: row, column: column)))
         }
         let range = rangeForUserTextChange
         guard range.location != NSNotFound, shouldChangeText(in: range, replacementString: line.string) else {
@@ -528,7 +526,7 @@ extension RichTextView {
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
             guard empty else { return false }
-            if table(at: at) != nil || table(at: at - 1) != nil {
+            if besideTable {
                 setSelectedRange(NSRange(location: min((table(at: at) != nil ? at : at - 1) + 2, string16.length),
                                          length: 0))
                 return true
@@ -537,7 +535,7 @@ extension RichTextView {
             enter(found, row: 0, x: caretX(), top: true)
         case #selector(NSResponder.moveUp(_:)):
             guard empty else { return false }
-            if table(at: at) != nil || table(at: at - 1) != nil {
+            if besideTable {
                 setSelectedRange(NSRange(location: max((table(at: at) != nil ? at : at - 1) - 1, 0), length: 0))
                 return true
             }

@@ -208,7 +208,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         case GD_RefShows_branch where shown.can(GD_ACTION_branch_show):
             core.send(entry.branch, gd_send_branch_show)
         case GD_RefShows_remoteBranch where shown.can(GD_ACTION_remoteBranch_show):
-            core.send(gd_send_remoteBranch_show) { gd_RemoteBranch(remote: $0(entry.remote), branch: $0(entry.branch)) }
+            core.send(remote: entry.remote, branch: entry.branch, gd_send_remoteBranch_show)
         case GD_RefShows_commit where shown.can(GD_ACTION_ref_commit_select):
             core.send(entry.commit, gd_send_ref_commit_select)
         default:

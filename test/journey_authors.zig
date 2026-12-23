@@ -259,10 +259,10 @@ test "a refresh after HEAD moved outside reads the stash, the authors and their 
             .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
         },
     }) });
-    try expectEqualStrings("5a5a5a5a", (try j.step(.@"Op.RefreshStatus", .@"Git.StashEntryFiles")).sha);
+    try expectEqualStrings(journey.stash_sha, (try j.step(.@"Op.RefreshStatus", .@"Git.StashEntryFiles")).sha);
     // A second report of each read comes late, and changes nothing.
     try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.StashEntryFiles" = .{
-        .sha = "5a5a5a5a",
+        .sha = journey.stash_sha,
         .files = journey.app_js_modified,
     } });
     try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.Authors" = read });
@@ -270,7 +270,7 @@ test "a refresh after HEAD moved outside reads the stash, the authors and their 
     try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.AuthorWeeks" = hers });
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .stashes = stashes[0..1] }));
     try expectEqual(0, j.unresolved());
-    try expectEqualStrings("5a5a5a5a", j.app.selectedStash().?.sha);
+    try expectEqualStrings(journey.stash_sha, j.app.selectedStash().?.sha);
 }
 
 /// An issue of Ada's whose description mentions Grace, and whose comment by Grace mentions Edsger,

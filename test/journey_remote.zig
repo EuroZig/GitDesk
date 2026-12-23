@@ -144,7 +144,7 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
 // docs/adr/index.md#0210, docs/adr/index.md#0218,
 // docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md
 
-const made_stash: t.Stashed = .{ .made = "5a5a5a5a" };
+const made_stash = journey.made_stash;
 const credentials: t.GitPrompt = .{ .credentials = .{ .host = "example.com" } };
 
 /// What git says where a pull or a restore of the stash stops at a conflict.
@@ -1100,13 +1100,7 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
     try expectEqual(0, (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches.len);
 }
 
-/// origin's branches: `feature-x` and `main`, each tracked by the local branch of its name, and
-/// `topic`, which none tracks.
-const with_topic: []const t.RemoteBranchInfo = &.{
-    .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
-    .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
-    .{ .remote = "origin", .branch = "topic" },
-};
+const with_topic = journey.with_topic;
 
 /// The switch the newest checkout asks for is to `branch`, made from origin's `track` where it is
 /// not null.

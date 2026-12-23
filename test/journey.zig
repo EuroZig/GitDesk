@@ -127,6 +127,14 @@ pub fn authoredAt(author: t.Author, time: i64, offset: i16) t.Author {
 /// The published branches of a status while main is not on the remote.
 pub const main_unpublished: []const []const u8 = &.{"feature-x"};
 
+/// origin's branches: `feature-x` and `main`, each tracked by the local branch of its name, and
+/// `topic`, which none tracks.
+pub const with_topic: []const t.RemoteBranchInfo = &.{
+    .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
+    .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+    .{ .remote = "origin", .branch = "topic" },
+};
+
 /// What the app core is created with where the app ships the command line tool.
 pub const with_command_line_tool: App.Given = blk: {
     var given: App.Given = .every(started);
@@ -160,11 +168,15 @@ pub const main_stash: []const t.StashEntry = &.{stashOf("main", true)};
 /// The stashes of a repository where `feature-x`, checked out, has the stash GitDesk made on it.
 pub const feature_x_stash: []const t.StashEntry = &.{stashOf("feature-x", true)};
 
+/// The sha of the stash GitDesk makes in a journey, and what `git stash push` answers with it.
+pub const stash_sha = "5a5a5a5a";
+pub const made_stash: t.Stashed = .{ .made = stash_sha };
+
 /// The stash GitDesk made on `branch`, the newest, an hour before the journeys start; `of_branch`
 /// where `branch` is checked out.
 pub fn stashOf(branch: []const u8, of_branch: bool) t.StashEntry {
     return .{
-        .sha = "5a5a5a5a",
+        .sha = stash_sha,
         .place = "refs/stash@{0}",
         .message = null,
         .branch = branch,

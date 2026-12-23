@@ -538,7 +538,7 @@ test "with absolute dates, the history, the stashes and the remote's button say 
         .author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = at, .offset = 60 },
     };
     const stash: t.StashEntry = .{
-        .sha = "5a5a5a5a",
+        .sha = journey.stash_sha,
         .place = "refs/stash@{0}",
         .message = null,
         .branch = "main",

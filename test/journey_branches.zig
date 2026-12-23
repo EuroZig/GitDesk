@@ -13,7 +13,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const no_changes = journey.no_changes;
 
 /// What `Git.StashPush` answers where it made a stash.
-const made_stash: t.Stashed = .{ .made = "5a5a5a5a" };
+const made_stash = journey.made_stash;
 
 test "the sidebar's branches show what each branch is" {
     const j = try Journey.start(.{});
@@ -1666,7 +1666,7 @@ test "changes go to the stash and come back" {
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     const of = (try j.params(.@"Op.LoadDiff")).extent.plain.stash;
     try expectEqualStrings("app.js", of.path);
-    try expectEqualStrings("5a5a5a5a", of.sha);
+    try expectEqualStrings(journey.stash_sha, of.sha);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{
         .changes = no_changes,
         .stashes = journey.main_stash,
@@ -1724,7 +1724,7 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     j.send(.@"stashFile.restore", {});
     const restored = try j.step(.@"Op.RestoreStashFile", .@"Git.StashRestoreFile");
     try expectEqualStrings("app.js", restored.path);
-    try expectEqualStrings("5a5a5a5a", restored.sha);
+    try expectEqualStrings(journey.stash_sha, restored.sha);
     // A second report of the restore comes late, and changes nothing.
     try j.answerTwice(.@"Op.RestoreStashFile", .{ .@"Git.StashRestoreFile" = {} });
     try j.finishWith(.@"Op.RestoreStashFile", j.status(.{ .stashes = journey.main_stash }));
@@ -1926,9 +1926,9 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     j.send(.@"area.select", .{ .area = .stash });
     try j.expectView(.StashView);
     try expectEqual(null, (try j.modelOf(.StashView)).files);
-    try expectEqualStrings("5a5a5a5a", (try j.modelOf(.StashView)).selected.?.sha);
+    try expectEqualStrings(journey.stash_sha, (try j.modelOf(.StashView)).selected.?.sha);
     const read = try j.step(.@"Op.ShowStash", .@"Git.StashEntryFiles");
-    try expectEqualStrings("5a5a5a5a", read.sha);
+    try expectEqualStrings(journey.stash_sha, read.sha);
     try j.answer(.@"Op.ShowStash", .{ .@"Git.StashEntryFiles" = .{ .sha = read.sha, .files = stashed } });
     var model = try j.topModel(.StashView);
     try expectEqual(2, model.files.?.len);
@@ -2037,7 +2037,7 @@ test "a stash made outside is selected, its files read, restored on another bran
     const stashes: []const t.StashEntry = &.{ drafted, journey.stashOf("main", true) };
     j.notify(.{ .status = j.status(.{ .stashes = stashes }) });
     try j.showStash(journey.app_js_modified);
-    try expectEqualStrings("5a5a5a5a", (try j.modelOf(.StashView)).selected.?.sha);
+    try expectEqualStrings(journey.stash_sha, (try j.modelOf(.StashView)).selected.?.sha);
 
     // A row selects its stash: it is highlighted at once, and its files show once read.
     const menu: []const t.ChangedFile = &.{.{ .path = "menu.md", .kind = .new }};
@@ -2079,7 +2079,7 @@ test "a stash made outside is selected, its files read, restored on another bran
     // The changes restored show, as GitHub Desktop shows them; the stash restored went, and the
     // newest left is selected.
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("5a5a5a5a", j.app.selectedStash().?.sha);
+    try expectEqualStrings(journey.stash_sha, j.app.selectedStash().?.sha);
 
     // Discard asks first, naming the stash by its message where it is not the branch's.
     j.notify(.{ .status = j.status(.{ .stashes = stashes }) });
@@ -2094,7 +2094,7 @@ test "a stash made outside is selected, its files read, restored on another bran
     try expectEqualStrings("d1d1d1d1", (try j.step(.@"Op.DiscardStash", .@"Git.StashDrop")).sha);
     try j.finishWith(.@"Op.DiscardStash", j.status(.{ .stashes = &.{journey.stashOf("main", true)} }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("5a5a5a5a", j.app.selectedStash().?.sha);
+    try expectEqualStrings(journey.stash_sha, j.app.selectedStash().?.sha);
 }
 
 test "a restore of a stash that went in a terminal is refused, and the newest is selected" {
@@ -2105,10 +2105,10 @@ test "a restore of a stash that went in a terminal is refused, and the newest is
     try j.showStash(journey.app_js_modified);
     // Dropped in a terminal while the call to restore it waited: the executor finds it gone.
     j.send(.@"stash.restore", {});
-    try expectEqualStrings("5a5a5a5a", (try j.step(.@"Op.RestoreStash", .@"Git.StashPop")).sha);
+    try expectEqualStrings(journey.stash_sha, (try j.step(.@"Op.RestoreStash", .@"Git.StashPop")).sha);
     const gone: journey.Rt.OpError = .{
         .name = .@"Git.Failed",
-        .cause = "the stash is gone: git's stash holds no 5a5a5a5a",
+        .cause = "the stash is gone: git's stash holds no " ++ journey.stash_sha,
     };
     try j.failWith(.@"Op.RestoreStash", gone, j.status(.{ .stashes = &.{drafted} }));
     try expect((try j.shown()).@"error" != null);

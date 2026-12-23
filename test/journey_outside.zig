@@ -191,7 +191,7 @@ test "a status that fails after a command is read again" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try expectEqualStrings(journey.demo, (try j.step(.@"Op.StashAll", .@"Git.Status")).worktree);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stashes = journey.main_stash }) });
@@ -204,7 +204,7 @@ test "a status that fails twice after a command is said, with a way to read it a
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.expectView(.ErrorDialog);
@@ -235,7 +235,7 @@ test "a notice that the changes couldn't be read goes with the working tree it w
     };
     j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     j.send(.@"dialog.submit", {});
@@ -434,7 +434,7 @@ test "a status one window's call read is taken by the other window that shows it
     // A stash in the second window: the status read after it is the first window's too, and asks
     // whether the tag the first window's repository waits with is gone.
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     const read = try j.step(.@"Op.StashAll", .@"Git.Status");
     try expectEqualStrings(wt, read.worktree);
     try expectEqual(1, read.tags.len);

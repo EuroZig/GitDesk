@@ -808,7 +808,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try j.expectStack(&.{.ChangesView});
     j.send(.@"changes.stashAll", {});
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.Diff")).extent.plain.stash.path);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Diff" = pulled() });

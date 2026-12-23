@@ -212,7 +212,7 @@ test "the history's bar restacks the current branch, warning of the force push a
     try expectEqual(2, restack.steps.len);
     // The rebase ends on feature/ui, which needs no checkout after it.
     try expectEqual(null, restack.back);
-    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = journey.made_stash });
     try j.finishWith(.@"Op.StashAndRestack", on_ui);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Restack", .@"Git.StashPop", .@"Git.Status" });
 }
@@ -232,7 +232,7 @@ test "a restack over changes that stops at a conflict keeps the stash, and shows
     j.send(.@"branch.restack", {});
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = journey.made_stash });
     // The rebase stops: the restore is not run, and the stash stays on git's stack.
     const stopped = j.status(.{
         .branches = branches,

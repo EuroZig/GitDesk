@@ -1110,6 +1110,24 @@ test "a page that loads while the user switches away and back is added if it con
     try expectEqualStrings("c20", after[1].commits.sha);
 }
 
+/// A hunk of line 4, with none of its lines read.
+const line_four: t.DiffHunk = .{
+    .header = "@@ -4 +4 @@",
+    .oldStart = 4,
+    .oldLines = 1,
+    .newStart = 4,
+    .newLines = 1,
+    .lines = &.{},
+};
+
+/// `line_four`, which grows up and down.
+const line_four_grows: t.DiffHunk = grows: {
+    var hunk = line_four;
+    hunk.growsUp = true;
+    hunk.growsDown = true;
+    break :grows hunk;
+};
+
 test "selecting commits and a file of a commit loads their diffs" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -1144,16 +1162,7 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqualStrings("app.js", j.app.selection.file.get().?);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
-        .hunks = &.{.{
-            .header = "@@ -4 +4 @@",
-            .oldStart = 4,
-            .oldLines = 1,
-            .newStart = 4,
-            .newLines = 1,
-            .lines = &.{},
-            .growsUp = true,
-            .growsDown = true,
-        }},
+        .hunks = &.{line_four_grows},
     } }, j.status(.{}));
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     request = try j.params(.@"Op.LoadDiff");
@@ -1188,17 +1197,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     try expect(!(try j.params(.@"Op.LoadDiff")).hideWhitespace);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    const grows: t.DiffHunk = .{
-        .header = "@@ -4 +4 @@",
-        .oldStart = 4,
-        .oldLines = 1,
-        .newStart = 4,
-        .newLines = 1,
-        .lines = &.{},
-        .growsUp = true,
-        .growsDown = true,
-    };
-    const shown: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{grows} };
+    const shown: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{line_four_grows} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, j.status(.{}));
 
     // A change of the layout reads nothing again.
@@ -1791,6 +1790,28 @@ fn inFourWith(options: journey.Options) !*Journey {
     return j;
 }
 
+/// Four commits, newest first, the third a merge: those after it can be written again.
+const with_merge: []const t.CommitInfo = &.{
+    .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+    .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+    .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+    .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+};
+
+/// A session started with `options` in the history of `with_merge`, whose status is `over` with
+/// those commits, two of them ahead.
+fn inWithMerge(options: journey.Options, over: journey.Over) !*Journey {
+    const j = try Journey.start(options);
+    errdefer j.destroy();
+    var shown = over;
+    shown.ahead = 2;
+    shown.totalCommits = 4;
+    shown.commits = with_merge;
+    j.notify(.{ .status = j.status(shown) });
+    j.send(.@"area.select", .{ .area = .history });
+    return j;
+}
+
 test "a reorder or a squash warns of the force push only where it writes again a commit the upstream holds" {
     // `four`: the upstream lacks d4 and c3, and holds b2 and a1.
     const j = try inFourWith(.{});
@@ -1960,7 +1981,7 @@ test "an older commit's message edited over changes asks to stash them first; HE
     const stashed = try j.params(.@"Op.StashAndEditMessage");
     try expectEqualStrings("a1", stashed.sha);
     try expectEqualStrings("The start", stashed.summary);
-    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = journey.made_stash });
     try expectEqualStrings("a1", (try j.step(.@"Op.StashAndEditMessage", .@"Git.Reword")).sha);
     try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.Reword" = {} });
     try j.finishWith(.@"Op.StashAndEditMessage", j.status(.{}));
@@ -2022,7 +2043,7 @@ test "an older commit's message edited over changes and a stash asks to stash an
     });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.params(.@"Op.StashAndEditMessage")).sha);
-    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = journey.made_stash });
     try j.finishWith(.@"Op.StashAndEditMessage", j.status(.{}));
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reword", .@"Git.StashPop", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
@@ -2037,7 +2058,7 @@ test "an older commit's message edited over changes whose restore conflicts show
     j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.Reword" = {} });
     // The message is written, and the restore leaves conflicts, as a reorder's does (ADR 0248).
     const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
@@ -2160,7 +2181,7 @@ test "a fixup is withheld without changes checked, and Autosquash over changes s
     j.send(.@"dialog.submit", {});
     const folds = (try j.params(.@"Op.StashAndAutosquash")).folds;
     try expectEqualStrings("b2", folds[0].onto);
-    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = journey.made_stash });
     // A second report of the autosquash comes late, and changes nothing.
     try j.answerTwice(.@"Op.StashAndAutosquash", .{ .@"Git.Autosquash" = {} });
     try j.finishWith(.@"Op.StashAndAutosquash", j.status(.{}));
@@ -2185,7 +2206,7 @@ test "Autosquash of commits not pushed over changes and a stash asks to stash an
     // The branch has a stash, which the new one would overwrite.
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = journey.made_stash });
     const stopped = j.status(.{
         .changes = no_changes,
         .stashes = journey.main_stash,
@@ -2364,16 +2385,8 @@ test "the commits selected are squashed into the menu's, one of them, or from th
 }
 
 test "Squash is not offered for commits with a merge among them or after them up to HEAD" {
-    const j = try Journey.start(no_force_push_prompt);
+    const j = try inWithMerge(no_force_push_prompt, .{ .changes = no_changes });
     defer j.destroy();
-    const merged: []const t.CommitInfo = &.{
-        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
-        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
-        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-    };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
-    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{ "c3", "a1" } });
     try expectEqualStrings(
         "A merge commit is in the way: squash commits after the last merge",
@@ -2457,16 +2470,8 @@ test "a move by the keyboard ends once the commits listed change, another branch
 }
 
 test "a reorder or a squash that would write a merge again is not offered, or fails before git is asked" {
-    const j = try Journey.start(no_force_push_prompt);
+    const j = try inWithMerge(no_force_push_prompt, .{ .changes = no_changes });
     defer j.destroy();
-    const merged: []const t.CommitInfo = &.{
-        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
-        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
-        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-    };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
-    j.send(.@"area.select", .{ .area = .history });
     const items = (try j.topModel(.HistoryView)).commits.?.items;
     try expect(items[0].rewritable and items[1].rewritable);
     try expect(!items[2].rewritable and !items[3].rewritable);
@@ -2534,16 +2539,8 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
 }
 
 test "the commits selected take a drop on or under a row, and over the first, where each can be written again" {
-    const j = try Journey.start(no_force_push_prompt);
+    const j = try inWithMerge(no_force_push_prompt, .{ .changes = no_changes });
     defer j.destroy();
-    const merged: []const t.CommitInfo = &.{
-        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
-        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
-        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-    };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
-    j.send(.@"area.select", .{ .area = .history });
     // Those after the merge, selected, drop on or under the rows that can be written again.
     j.send(.@"commit.select", .{ .shas = &.{ "d4", "c3" } });
     var model = try j.topModel(.HistoryView);
@@ -2608,7 +2605,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try expectEqualStrings("b2", reorder.shas[0]);
     try expectEqualStrings("a1", reorder.before.?);
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     try expectEqualStrings("a1", (try j.step(.@"Op.StashAndReorder", .@"Git.Reorder")).before.?);
     try expectEqualStrings("Reordering the commits\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
@@ -2644,7 +2641,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try expectEqualStrings("b2", squash.shas[0]);
     try expectEqualStrings("a1", squash.onto);
     try expectEqualStrings("One commit", squash.summary);
-    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = journey.made_stash });
     const stopped = j.status(.{
         .changes = no_changes,
         .stashes = journey.main_stash,
@@ -2665,7 +2662,7 @@ test "a reorder over changes whose restore conflicts shows the changes and their
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
     // The reorder is done, and the restore leaves conflicts: the stash is dropped, the question and
     // the history give way to the changes, whose banner opens the conflicts (ADR 0248).
@@ -2714,7 +2711,7 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
     try expectEqualStrings("b2", reorder.before.?);
     try expect(!j.state().history.moving);
     const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
@@ -2748,7 +2745,7 @@ test "a move by the keyboard over changes where the branch has a stash asks to o
     try expectEqualStrings("c3", reorder.shas[0]);
     try expectEqualStrings("b2", reorder.before.?);
     const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
     try j.expectStack(&.{.HistoryView});
 }
@@ -2768,7 +2765,7 @@ test "a squash over changes where the branch has a stash asks to overwrite it, t
     try expectEqualStrings("b2", squash.shas[0]);
     try expectEqualStrings("a1", squash.onto);
     try expectEqualStrings("One commit", squash.summary);
-    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = journey.made_stash });
     const squashed: []const t.CommitInfo = &.{.{ .sha = "s1", .summary = "One commit", .pushed = false, .tags = &.{} }};
     const after = j.status(.{ .ahead = 1, .behind = 2, .totalCommits = 1, .commits = squashed });
     try j.finishWith(.@"Op.StashAndSquash", after);
@@ -2799,7 +2796,7 @@ test "the comparison's rebase over changes asks to stash them first, and its mer
     j.send(.@"dialog.submit", {});
     // The base is the compared branch.
     try expectEqualStrings("feature-x", (try j.params(.@"Op.StashAndRebase")).branch);
-    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = journey.made_stash });
     try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Rebase")).branch);
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPop" = {} });
@@ -2814,24 +2811,16 @@ test "the comparison's rebase over changes asks to stash them first, and its mer
 
 test "a reorder refused once the changes are stashed restores them, and fails with the refusal" {
     // docs/adr/index.md#0218
-    const j = try Journey.start(.{});
+    const j = try inWithMerge(.{}, .{});
     defer j.destroy();
-    const merged: []const t.CommitInfo = &.{
-        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
-        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
-        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-    };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
-    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
     j.send(.@"dialog.submit", {});
     _ = try j.step(.@"Op.StashAndReorder", .@"Git.StashPush");
     // While the changes are stashed, a read beside the call finds c3 gone from the history: moved
     // right before it, the merge would be written again, and the reorder is refused.
-    const without_c3: []const t.CommitInfo = &.{ merged[0], merged[2], merged[3] };
+    const without_c3: []const t.CommitInfo = &.{ with_merge[0], with_merge[2], with_merge[3] };
     j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = without_c3 }) });
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     const stashed_status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = without_c3, .changes = no_changes });
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Status" = stashed_status });
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPop" = {} });
@@ -2850,19 +2839,11 @@ test "a reorder refused once the changes are stashed restores them, and fails wi
 
 test "a reorder over changes restores them once it rewrote, whatever the history read beside it says" {
     // docs/adr/index.md#0210
-    const j = try Journey.start(.{});
+    const j = try inWithMerge(.{}, .{});
     defer j.destroy();
-    const merged: []const t.CommitInfo = &.{
-        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
-        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
-        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-    };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
-    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = journey.made_stash });
     _ = try j.step(.@"Op.StashAndReorder", .@"Git.Reorder");
     // While the reorder runs, a read beside it finds the history it wrote: c3 is gone, and a
     // reorder of d4 right before it would write the merge again. The pop that restores the changes is no
@@ -2870,8 +2851,8 @@ test "a reorder over changes restores them once it rewrote, whatever the history
     const rewritten: []const t.CommitInfo = &.{
         .{ .sha = "c5", .summary = "More work", .pushed = false, .tags = &.{} },
         .{ .sha = "d5", .summary = "Work", .pushed = false, .tags = &.{} },
-        merged[2],
-        merged[3],
+        with_merge[2],
+        with_merge[3],
     };
     const after = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = rewritten, .changes = no_changes });
     j.notify(.{ .status = after });
@@ -2957,7 +2938,7 @@ test "a revert git refuses over changes in its way asks to stash them, then reve
 
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("b2", (try j.params(.@"Op.StashAndRevert")).sha);
-    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{} });
     _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
     try j.finishWith(.@"Op.StashAndRevert", j.status(.{ .ahead = 1 }));
@@ -2982,7 +2963,7 @@ test "a revert refused over changes on a branch with a stash asks to overwrite i
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("b2", (try j.params(.@"Op.StashAndRevert")).sha);
-    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{} });
     _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
     try j.finishWith(.@"Op.StashAndRevert", j.status(.{ .ahead = 1 }));
@@ -2999,7 +2980,7 @@ test "a revert or a cherry-pick refused again once stashed says why in the app's
     try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
     try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{}) });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = journey.made_stash });
     // A file came back from outside, in the way again: nothing was reverted, and the stash comes back.
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
@@ -3021,7 +3002,7 @@ test "a revert or a cherry-pick refused again once stashed says why in the app's
     try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
     try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{ "app.js", "notes.txt" } } });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{
         .branch = "feature-x",
@@ -3067,7 +3048,7 @@ test "a cherry-pick git refuses over changes in its way asks to stash them, then
     try expectEqualStrings("feature-x", picked.branch);
     try expectEqual(1, picked.shas.len);
     try expectEqualStrings("b2", picked.shas[0]);
-    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{} });
     _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
     try j.finishWith(.@"Op.StashAndCherryPick", j.status(.{ .branch = "feature-x", .ahead = 1 }));
@@ -3098,7 +3079,7 @@ test "a cherry-pick refused over changes on a branch with a stash asks to overwr
     const picked = try j.params(.@"Op.StashAndCherryPick");
     try expectEqualStrings("feature-x", picked.branch);
     try expectEqualStrings("a1", picked.shas[0]);
-    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = journey.made_stash });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{} });
     _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
     try j.finishWith(.@"Op.StashAndCherryPick", j.status(.{ .branch = "feature-x", .ahead = 1 }));
@@ -3114,7 +3095,7 @@ test "a cherry-pick refused over changes that stops at a conflict once stashed s
     try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
     try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = journey.made_stash });
     // The pick stops at its conflict: the changes stay stashed, and the conflicts show.
     const stopped = j.status(.{
         .branch = "feature-x",
@@ -3136,7 +3117,7 @@ test "a revert refused over changes that stops at a conflict once stashed shows 
     try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
     try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{}) });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = journey.made_stash });
     // The revert stops at its conflict: the changes stay stashed, and the conflicts show.
     const stopped = j.status(.{
         .changes = no_changes,
@@ -3539,15 +3520,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
     try expectEqualStrings("Commit f1", (try j.topModel(.HistoryView)).commit.?.summary);
     // A file of the one commit picked shows its diff.
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    const hunk: t.DiffHunk = .{
-        .header = "@@ -4 +4 @@",
-        .oldStart = 4,
-        .oldLines = 1,
-        .newStart = 4,
-        .newLines = 1,
-        .lines = &.{},
-    };
-    const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{hunk} };
+    const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{line_four} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{}));
     try expect(std.meta.activeTag((try j.topModel(.HistoryView)).diff) != .noCommitSelected);
     // The tab that doesn't list it shows nothing of it, and the one that does shows it again.
@@ -3915,12 +3888,7 @@ test "a row's menu checks out its branch, and another repository opens with Hist
 
 // ---- the history of a remote's branch ----
 
-/// origin's `topic`, which no local branch tracks, beside the branches every status has.
-const with_topic: []const t.RemoteBranchInfo = &.{
-    .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
-    .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
-    .{ .remote = "origin", .branch = "topic" },
-};
+const with_topic = journey.with_topic;
 
 /// The row of the sidebar's remote branches of `remote`'s `branch`.
 fn remoteRow(model: t.HistoryModel, remote: []const u8, branch: []const u8) !t.BranchRow {
@@ -4149,14 +4117,7 @@ test "the reflog lists where HEAD was, and an entry selected shows its commit an
     try expectEqualStrings("lost", file.shas[0]);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
-        .hunks = &.{.{
-            .header = "@@ -4 +4 @@",
-            .oldStart = 4,
-            .oldLines = 1,
-            .newStart = 4,
-            .newLines = 1,
-            .lines = &.{},
-        }},
+        .hunks = &.{line_four},
     } }, clean);
     model = try j.modelOf(.ReflogView);
     try expect(model.files.?[0].selected);

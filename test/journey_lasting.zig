@@ -56,7 +56,7 @@ test "a status that fails after a command keeps the error of a cause that lasts"
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = journey.made_stash });
     const gone = "git could not be started in /r/demo: it doesn't exist";
     try j.fail(.@"Op.StashAll", .{ .name = .@"Repository.Missing", .cause = gone });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Repository.Missing", .cause = gone });

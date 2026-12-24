@@ -696,8 +696,9 @@ from the calls the simulator hands it.
   current one, or the commit of a detached HEAD, and of the current branch git's count and every
   commit it loaded, as a shell reads the rows: git's log of HEAD in its order, the first page and
   each page after it, each commit's summary, author and description, its tags and whether a
-  remote has it; the details of the commit selected, the one selected, its sha, summary,
-  description, author and date as the core words them, and, of a commit of HEAD's history, its
+  remote has it, which past the first page are as the last read of it had them while the core
+  says its status is unread; the details of the commit selected, the one selected, its sha,
+  summary, description, author and date as the core words them, and, of a commit of HEAD's history, its
   tags as git has them;
   the stash view every stash of git's stack in its order, by its message and branch, the
   current branch's alone marked, one row selected, and the files of the stash selected where

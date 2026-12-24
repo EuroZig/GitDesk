@@ -2110,12 +2110,13 @@ fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, 
 /// The history is titled by the branch it shows, else the current one, or for a detached HEAD by
 /// the commit it is at; listing the current branch's history, every commit it loaded, as a shell
 /// reads the rows of the window `window` from `rt`, is git's log of HEAD in its order, each with
-/// its summary, its author and its description, those of the first page with their tags and
-/// whether a remote has them, and it counts git's commits. The title, the commits after the first
-/// page and which commits a remote has are the repository's, the count the status's; a remote's
-/// branch is named by its remote and its name, and a commit is marked as not pushed where the
-/// repository has a remote and no branch of one, as the last fetch saw it, reaches the commit
-/// (docs/adr/index.md#0147). The details of the commit selected are held by `checkDetails`.
+/// its summary, its author and its description, and with its tags and whether a remote has them,
+/// but for those past the first page while the core says its status is unread, which are as the
+/// last read of them had them (ADR 0137), and it counts git's commits. The title, the commits
+/// after the first page and which commits a remote has are the repository's, the count the
+/// status's; a remote's branch is named by its remote and its name, and a commit is marked as not
+/// pushed where the repository has a remote and no branch of one, as the last fetch saw it,
+/// reaches the commit (docs/adr/index.md#0147). The details of the commit selected are held by `checkDetails`.
 fn checkHistoryView(
     world: *const World,
     model: t.HistoryModel,
@@ -2172,7 +2173,7 @@ fn checkHistoryView(
     if (rows.len != log.len)
         try problems.add("the history lists {d} commits, and git's log has {d}", .{ rows.len, log.len });
     const has_remote = repo.git.remotes.items.len != 0;
-    for (rows[0..@min(rows.len, log.len)], log) |row, c| {
+    for (rows[0..@min(rows.len, log.len)], log, 0..) |row, c, i| {
         const commit = try repo_file.infoOf(a, repo.git, c, seen.pushed.has(c));
         const same = eql(row.sha, commit.sha) and eql(row.summary, commit.summary) and
             uim.typed.eql(row.author, commit.author) and
@@ -2180,6 +2181,10 @@ fn checkHistoryView(
         if (!same) try problems.add("the history lists {s} {s}, and git {s} {s}", .{
             row.sha, row.summary, commit.sha, commit.summary,
         });
+        // Past the first page, a commit has the tags and the marks of a remote of the last read
+        // of it, a status or its page: where the core says its status is unread, that read is one
+        // from before the repository changed (ADR 0137).
+        if (i >= fresh.commits.len and app.status_unread) continue;
         if (!uim.typed.eql(row.tags, commit.tags)) try problems.add(
             "the history lists {s} with the tags {any}, and git {any}",
             .{ row.sha, row.tags, commit.tags },

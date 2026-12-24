@@ -642,7 +642,10 @@ none crosses as JSON text.
   (`StatusRead.commits`), and the app core holds the first page in its status and the rest as
   the commits loaded, so the tags and the marks of a remote of every commit loaded follow the
   newest status, as a refresh of GitHub Desktop reads its tags and the commits not pushed again
-  ([decisions](decisions.md)). A read again of the branch the history shows reads as many as
+  ([decisions](decisions.md)). A status asked for before a page came leaves that page as it read
+  it, and the `Git.Status` of `Op.LoadHistory` after its page reads it again; where that status
+  couldn't be read, the status stays unread until a read of every commit loaded
+  ([ADR 0137](adr/index.md#0137)). A read again of the branch the history shows reads as many as
   are loaded of it.
   A page is added when it arrives if it continues the commits loaded then: the commit it names
   is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the

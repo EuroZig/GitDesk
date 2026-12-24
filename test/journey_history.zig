@@ -162,6 +162,44 @@ test "a status reads every commit loaded again, whose tags and marks of a remote
     try expectEqualDeep(@as([]const []const u8, &.{"v2"}), j.slice(a, .commits, 60, 1, null).?[0].commits.tags);
 }
 
+/// A page of c20 down to c1 that no remote has, as Load More reads it before a push from outside.
+fn unpushedPage(j: *Journey) t.HistoryResult {
+    const page = j.arena.allocator().dupe(t.CommitInfo, j.commits(20, 1)) catch @panic("out of memory");
+    for (page) |*commit| commit.pushed = false;
+    return .{ .commits = page, .total = 70 };
+}
+
+test "a page whose status couldn't be read stays unread until a status reads it too" {
+    const j = try Journey.inLongHistory();
+    defer j.destroy();
+    const a = j.arena.allocator();
+    // The page is read; then a push from outside, whose status, asked for before the page came,
+    // reads the first page alone.
+    j.send(.@"history.loadMore", {});
+    try j.answer(.@"Op.LoadHistory", .{ .@"Git.Log" = unpushedPage(j) });
+    try expectEqual(70, (try j.step(.@"Op.LoadHistory", .@"Git.Status")).commits);
+    j.notify(.{ .status = j.longStatus() });
+    try expect(j.slice(a, .commits, 50, 1, null).?[0].commits.unpushed);
+    // The status that reads the page again fails twice: the core says its status is unread, and
+    // the page is as it read it (ADR 0137).
+    const failed: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "index.lock exists" };
+    try j.fail(.@"Op.LoadHistory", failed);
+    try j.fail(.@"Op.LoadHistory", failed);
+    try expect(j.state().repo.statusUnread and j.app.notice.get().?.unread);
+    try expect(j.slice(a, .commits, 50, 1, null).?[0].commits.unpushed);
+    // Another status of the first page alone reads nothing of the page: it stays unread.
+    j.notify(.{ .status = j.longStatus() });
+    try expect(j.state().repo.statusUnread and j.app.notice.get().?.unread);
+    // A status of every commit loaded reads it, and ends that.
+    j.send(.@"app.activated", {});
+    try expectEqual(70, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).commits);
+    const all = j.status(.{ .commits = j.commits(70, 1), .totalCommits = 70 });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = all });
+    try expect(!j.state().repo.statusUnread and j.app.notice.get() == null);
+    const row = j.slice(a, .commits, 50, 1, null).?[0].commits;
+    try expect(row.pushed and !row.unpushed);
+}
+
 /// The `rowsKey` of the history's commits in the event.
 fn commitsKey(j: *Journey) !u64 {
     return (try j.modelOf(.HistoryView)).commits.?.rowsKey;

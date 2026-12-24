@@ -211,10 +211,6 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     // working tree's draft waited too, once it is open again.
     app.endAmendOffHead();
     app.startFromTemplate();
-    if (app.status_unread) {
-        app.status_unread = false;
-        if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
-    }
     const s = app.status.get().?;
 
     // The pages loaded so far are kept while the first page is unchanged, and has a commit: a
@@ -246,6 +242,13 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
         app.history.order = status.order;
     }
     app.history.total = s.totalCommits;
+    // A status that couldn't be read is read now, but for the commits loaded after the ones this
+    // read: asked for before a page came, it leaves the page's tags and marks of a remote as the
+    // page read them, and the status stays unread until one reads them too (ADR 0137).
+    if (app.status_unread and app.loadedCommits().len <= read.len) {
+        app.status_unread = false;
+        if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+    }
 
     // The branch the history shows: deleted, pruned or gone otherwise, History is selected;
     // checked out, a local one's history is HEAD's (ADR 0215).

@@ -75,7 +75,8 @@ The cycle is the library's. What GitDesk adds:
   fails with the command's error, or with "It was done, but the changes couldn't be read after
   it:" and git's words; the model says its status is unread, a notice says so, and
   `ErrorDialog` offers `status.readAgain`, which runs `Op.RefreshStatus`
-  ([ADR 0137](adr/index.md#0137)).
+  ([ADR 0137](adr/index.md#0137)). The next status that reads every commit of the history loaded
+  ends it; one that reads fewer, asked for before a page came, leaves it unread.
 - **The saved state names the worktree each repository has open.** An operation that opens one
   reads its status first, then saves it, and the model takes the status after that; where the
   save fails, nothing opens, and the window takes the status read only where it is of the working

@@ -171,6 +171,9 @@ pub fn fold(
             diffLoaded(app, kept.diff_read, call.request, result);
         } else if (op == .@"Op.ShowCommit") {
             diffLoaded(app, kept.diff_read, call.request.diff, result);
+        } else if (op == .@"Op.Arrive") {
+            // The commit an arrival selected gets its files, as `commit.select`'s read gets them.
+            diffLoaded(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         } else {
             diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         },
@@ -581,7 +584,8 @@ fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
 
 // ---- the diff ----
 
-/// The diff numbered `read` that Op.LoadDiff, Op.ReadDiffLeft or Op.ShowCommit asked for arrived.
+/// The diff numbered `read` that Op.LoadDiff, Op.ReadDiffLeft, Op.ShowCommit or Op.Arrive asked
+/// for arrived.
 /// Only the latest call of Op.LoadDiff takes steps, so it is the one to show, unless
 /// the selection was cleared since, by a switch to another repository and
 /// back, a commit or a status that says its file is no change (ADR 0086), or

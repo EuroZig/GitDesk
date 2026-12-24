@@ -80,7 +80,11 @@ pub fn step(
                 .order = app.shared.history_options.order,
             } };
         }
+        // The history of HEAD is listed, its own rows in place of a comparison's tab, and a move
+        // of commits by the keyboard ends, as `showBranch` ends them.
         app.showHistory();
+        app.clearComparison();
+        app.endMove();
         return selected(app, call);
     };
     switch (ended) {

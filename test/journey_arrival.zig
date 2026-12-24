@@ -165,11 +165,50 @@ test "gitdesk commit selects the commit in the history that holds it" {
         .inHead = true,
     });
     try expectEqual(.commit, asked.look);
+    try expectArrivesAtA1(j);
+}
+
+test "gitdesk commit while the history compares lists the history of HEAD, the commit selected among its rows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{
+        .ahead = &.{.{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} }},
+        .behind = &.{.{ .sha = "f1", .summary = "Feature", .pushed = false, .tags = &.{} }},
+    };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    try expect((try j.topModel(.HistoryView)).compare.?.comparing);
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=commit&ref=HEAD~1", .{
+        .top = demo,
+        .sha = "a1",
+        .inHead = true,
+    });
+    try expectArrivesAtA1(j);
+    const model = try j.topModel(.HistoryView);
+    try expect(!model.compare.?.comparing);
+    try expect(!j.app.history.comparing);
+    const rows = model.commits.?.items;
+    for (rows) |row| {
+        if (std.mem.eql(u8, row.sha, "a1")) break;
+    } else return error.TestExpectedEqual;
+}
+
+/// The call of `Op.Arrive` reads the diff of the commit `a1`, selected in the history it shows,
+/// and the history lists the files of that commit.
+fn expectArrivesAtA1(j: *Journey) !void {
     const diff = try j.step(.@"Op.Arrive", .@"Git.Diff");
-    _ = diff;
-    try j.answer(.@"Op.Arrive", .{ .@"Git.Diff" = .{ .path = "app.js" } });
+    try expectEqualStrings("a1", diff.of().commits.shas[0]);
+    try j.answer(.@"Op.Arrive", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } });
     try j.expectView(.HistoryView);
     try expectEqualStrings("a1", j.app.selectedCommit().?);
+    try j.expectRunning(&.{});
+    const model = try j.topModel(.HistoryView);
+    try expectEqual(1, model.files.?.len);
+    try expectEqualStrings("app.js", model.files.?[0].path);
+    try expectEqualStrings("1 changed file", model.filesLabel.?);
+    // The diff of the commit is shown, with no file of it selected.
+    try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
 }
 
 test "a commit no local branch holds is the window's error" {

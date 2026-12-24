@@ -647,15 +647,26 @@ final class RichTextView: NSTextView {
         }
         guard NSPasteboard.PasteboardType.richText.contains(type),
               let pasted = board.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString
-        else { return super.readSelection(from: board, type: type) }
+        else {
+            if selectedRange().length == 0, tableBeside(selectedRange()) != nil,
+               let words = board.string(forType: .string) {
+                return insertPasted(NSAttributedString(string: words))
+            }
+            return super.readSelection(from: board, type: type)
+        }
         return insertPasted(RichText.reduced(pasted))
     }
 
     /// `pasted`, of the editor's styles alone, in place of the selection, in the block of the
-    /// paragraph it lands in: as plain text in a code block or a source.
+    /// paragraph it lands in: as plain text in a code block or a source; beside a table, in its
+    /// line, a paragraph of its own.
     private func insertPasted(_ pasted: NSAttributedString) -> Bool {
         let range = rangeForUserTextChange
         guard range.location != NSNotFound else { return false }
+        if range.length == 0, pasted.length > 0, pasted.string != "\n", tableBeside(range) != nil {
+            putBesideTable(pasted, in: range)
+            return true
+        }
         let style = caretStyle
         let reduced = NSMutableAttributedString(attributedString: style.multiline
             ? NSAttributedString(string: pasted.string) : pasted)

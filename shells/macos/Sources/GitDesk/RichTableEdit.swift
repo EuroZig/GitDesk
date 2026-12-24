@@ -646,22 +646,40 @@ extension RichTextView {
         tables?.selectionChanged()
     }
 
-    /// What is typed beside a table, in its line, is a paragraph of its own: before the table, or
-    /// after it.
-    override func insertText(_ typed: Any, replacementRange: NSRange) {
-        let words = (typed as? NSAttributedString)?.string ?? typed as? String ?? ""
-        let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
-        guard !hasMarkedText(), range.length == 0, !words.isEmpty, words != "\n",
-              let beside = table(at: range.location) ?? table(at: range.location - 1)
-        else { return super.insertText(typed, replacementRange: replacementRange) }
-        let before = table(at: range.location) != nil
-        let paragraph = RichText.typing(beside.style.next, typingAttributes, first: false)
-        let made = NSMutableAttributedString(string: before ? words + "\n" : "\n" + words, attributes: paragraph)
+    /// The table `range` is beside, in its line, and whether `range` is before it.
+    func tableBeside(_ range: NSRange) -> (table: TableAttachment, before: Bool)? {
+        if let table = table(at: NSMaxRange(range)) { return (table, true) }
+        if let table = table(at: range.location - 1) { return (table, false) }
+        return nil
+    }
+
+    /// `words` in place of `range`, beside a table in its line, as a paragraph of its own of the block
+    /// after the table's: before the table, or after it; the caret after them.
+    func putBesideTable(_ words: NSAttributedString, in range: NSRange) {
+        guard let (table, before) = tableBeside(range) else { return }
+        let style = table.style.next
+        let made = NSMutableAttributedString(string: words.string)
+        words.enumerateAttributes(in: NSRange(location: 0, length: words.length)) { attributes, part, _ in
+            made.setAttributes(RichText.typing(style, attributes, first: false), range: part)
+        }
+        let feed = NSAttributedString(string: "\n", attributes: RichText.typing(style, [:], first: false))
+        if before { made.append(feed) } else { made.insert(feed, at: 0) }
         guard shouldChangeText(in: range, replacementString: made.string) else { return }
         textStorage?.replaceCharacters(in: range, with: made)
         didChangeText()
-        setSelectedRange(NSRange(location: range.location + (words as NSString).length + (before ? 0 : 1),
-                                 length: 0))
+        setSelectedRange(NSRange(location: range.location + words.length + (before ? 0 : 1), length: 0))
+    }
+
+    /// What is typed beside a table, in its line, is a paragraph of its own: before the table, or
+    /// after it; so is a composition of an input method that commits there.
+    override func insertText(_ typed: Any, replacementRange: NSRange) {
+        let words = (typed as? NSAttributedString)?.string ?? typed as? String ?? ""
+        let marked = hasMarkedText() ? markedRange() : nil
+        let range = replacementRange.location == NSNotFound ? marked ?? selectedRange() : replacementRange
+        guard range.length == 0 || range == marked, !words.isEmpty, words != "\n", tableBeside(range) != nil
+        else { return super.insertText(typed, replacementRange: replacementRange) }
+        if marked != nil { unmarkText() }
+        putBesideTable(NSAttributedString(string: words, attributes: typingAttributes), in: range)
     }
 
     // ---- Insert Table ----

@@ -358,6 +358,8 @@
 #                        Markdown each after a line feed
 #   code-block-kind      the second of five lines of a code block made a paragraph, saved as one
 #                        code block of the three lines after it, and a ⌘Z of it, saved as one of five
+#   table-line-paste     a text pasted at the start of a table's line, a paragraph of its own saved
+#                        and read before the table
 #   replaced-undo        an undo that goes with the text it was of: ⌘Z in an issue's description
 #                        opened after another's was edited and in a comment field a comment emptied,
 #                        each leaving the text as it is, and the pick of a commit template, whose
@@ -604,8 +606,8 @@ issue-authors hidden-issues
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text code-block-paste code-block-kind replaced-undo issue-table issue-table-edit
-issue-references
+issue-completion issue-rich-text code-block-paste code-block-kind table-line-paste replaced-undo
+issue-table issue-table-edit issue-references
 patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
@@ -8658,6 +8660,44 @@ session
 raw="$(git issue show "$issue" --raw)"
 holds_text "$raw" "$(printf 'two\n\n```\nthree\nfour\nfive more\n```')" "the lines after it are not one block"
 test "$(printf '%s\n' "$raw" | grep -c '^```')" = 4
+}
+
+# ---- text pasted at the start of a table's line ----
+part_table_line_paste() {
+begin table-line-paste
+numbers_repo
+issue="$(git issue create -l todo -m "$(printf 'Fruit:\n\n| Fruit | Count |\n|---|---|\n| apples | 12 |')" \
+    "Count the fruit" | created)"
+open_repo
+# The caret before the table, in its line: a text pasted there is a paragraph of its own before the
+# table, saved before it and read so.
+table="$(printf '\357\277\274')"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+$(open_issue "$issue" "Count the fruit")
+click issue.description.edit
+focused issue.description.field
+wait issue.description.field.table:0.cell:1.0
+textfind issue.description.field $table
+key left
+copytext Counted:
+key cmd+v
+textline issue.description.field 2 Counted:
+textline issue.description.field 3 $table
+click issue.description.save
+gone issue.description.field
+click issue.description.edit
+focused issue.description.field
+wait issue.description.field.table:0.cell:1.0
+textline issue.description.field 2 Counted:
+textline issue.description.field 3 $table
+click issue.description.cancel
+gone issue.description.field
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+holds_text "$raw" "$(printf 'Fruit:\n\nCounted:\n\n| Fruit')" "the paragraph is not before the table"
 }
 
 # ---- an undo that goes when its text is replaced ----

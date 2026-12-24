@@ -249,8 +249,8 @@ enum RichText {
 
     /// The blocks `text` holds, with `trailing`, the block of the typing, for its last paragraph
     /// where that has no character: an item of a list just begun. A table is its cells, read from
-    /// its grid; text in its line, as an edit may leave it there, a paragraph after it. A line
-    /// broken within a paragraph is a line feed, in a code block too.
+    /// its grid; text in its line, as an edit may leave it there, a paragraph before it or after it,
+    /// where it stands. A line broken within a paragraph is a line feed, in a code block too.
     @MainActor
     static func blocks(of text: NSAttributedString, trailing: BlockStyle?) -> [RichBlock] {
         let string = text.string as NSString
@@ -260,12 +260,17 @@ enum RichText {
             let style = text.attribute(.richBlock, at: whole.location, effectiveRange: nil) as? BlockStyle
                 ?? .paragraph()
             let line = string.substring(with: content).replacingOccurrences(of: lineBreak, with: "\n")
-            let tables = TableHost.tables(of: text, range: content).map(\.attachment)
-            if !tables.isEmpty {
-                for table in tables { out += table.grid.blocks() }
-                var rest = tables[0].style.next.shape
-                rest.runs = runs(of: text, in: content)
-                if !rest.runs.isEmpty { out.append(rest) }
+            let tables = TableHost.tables(of: text, range: content)
+            if let first = tables.first {
+                let rest = first.attachment.style.next.shape
+                var before = rest
+                before.runs = runs(of: text, in: NSRange(location: content.location,
+                                                         length: first.at - content.location))
+                if !before.runs.isEmpty { out.append(before) }
+                for table in tables { out += table.attachment.grid.blocks() }
+                var after = rest
+                after.runs = runs(of: text, in: NSRange(location: first.at, length: NSMaxRange(content) - first.at))
+                if !after.runs.isEmpty { out.append(after) }
             } else if style.kind == GD_BlockKind_tableCell {
                 var block = style.next.shape
                 block.runs = runs(of: text, in: content)

@@ -867,7 +867,7 @@ struct PendingRow<Row> {
     }
 
     /// The row selected once the row `place` of the `count` rows is removed: the next, else the
-    /// one before.
+    /// one before, else -1, none, where it was the only one.
     static func removed(_ place: Int, of count: Int) -> PendingRow {
         PendingRow(row: place < count - 1 ? place : place - 1, edits: false) { $0.count == count - 1 }
     }

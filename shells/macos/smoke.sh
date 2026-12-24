@@ -263,7 +263,8 @@
 #                        another's alias changed, a third removed with the note on its issue, an
 #                        address the executor refuses on its row, and Save writing .gitissuez as
 #                        `git issue mirror` does, the issue showing its id by the new alias; light
-#                        and dark
+#                        and dark; then each mirror removed till the only one left is, the sheet
+#                        staying open and empty
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -6522,6 +6523,35 @@ click dialog.submit
 gone dialog.title
 holds cmp -s $tmp/repo/.gitissuez $tmp/expected/.gitissuez
 expect issue:$forty.forgeIds hub#40
+quit
+SCRIPT
+session
+cmp -s .gitissuez "$tmp/expected/.gitissuez"
+# − removes each of the three mirrors, the next selected after each, till the only one left is
+# removed: the sheet stays open on an empty list, no row selected and − dimmed, and Cancel writes
+# nothing.
+cat > "$tmp/script" <<SCRIPT
+select sidebar.issues
+wait issue:$forty
+menubar menubar.issues.mirrors.open
+expect dialog.title Edit Mirrors
+rows mirrors.list 3
+click mirrors.name:0
+rowselected mirrors.name:0
+click mirrors.remove
+rows mirrors.list 2
+rowselected mirrors.name:0
+click mirrors.remove
+rows mirrors.list 1
+rowselected mirrors.name:0
+click mirrors.remove
+rows mirrors.list 0
+expect dialog.title Edit Mirrors
+disabled mirrors.remove
+snapshot $out/issue-mirrors-5-empty
+click dialog.cancel
+gone dialog.title
+holds cmp -s $tmp/repo/.gitissuez $tmp/expected/.gitissuez
 quit
 SCRIPT
 session

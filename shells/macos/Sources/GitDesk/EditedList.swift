@@ -95,11 +95,15 @@ final class EditedList<Row>: NSObject, NSTextFieldDelegate {
 
     /// Once the event has the rows a change waited for, the list has the focus, the row is
     /// selected where `selects` and the shell holds the selection, and its field edited where the
-    /// change added it.
+    /// change added it. A change that leaves no row, as removing the only one does, selects none.
     func arrived(selects: Bool = true) {
         guard let wait = pending, wait.isReady(rows()) else { return }
         pending = nil
         table.window?.makeFirstResponder(table)
+        guard wait.row >= 0 else {
+            if selects { table.deselectAll(nil) }
+            return
+        }
         if selects { table.selectRowIndexes([wait.row], byExtendingSelection: false) }
         if wait.edits { edit(editsAdded, of: wait.row) } else { table.scrollRowToVisible(wait.row) }
     }

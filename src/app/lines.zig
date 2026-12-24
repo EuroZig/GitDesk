@@ -403,7 +403,10 @@ fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: K
             }
         }
         if (!changes) continue;
-        if (kept == .old) endsWithoutNewline(a, &lines);
+        switch (kept) {
+            .old => endsWithoutNewline(a, &lines),
+            .new => removedGetsNewline(lines.items),
+        }
 
         var old_lines: u32 = 0;
         var new_lines: u32 = 0;
@@ -450,9 +453,7 @@ fn asContext(line: t.DiffLine) t.DiffLine {
 
 /// The last line of the old file, without a line break, made context while added lines follow it:
 /// on the new side it is no longer the last line, and needs its break. It becomes a removed line
-/// without the break and an added one with it. A patch that keeps the new side needs none of this:
-/// git lists the removed lines of a change before its added ones, so no line of the old side
-/// follows the last line of the new one.
+/// without the break and an added one with it.
 fn endsWithoutNewline(a: Allocator, lines: *std.ArrayList(t.DiffLine)) void {
     for (lines.items, 0..) |line, i| {
         if (line.kind != .context or !line.noNewline) continue;
@@ -467,6 +468,21 @@ fn endsWithoutNewline(a: Allocator, lines: *std.ArrayList(t.DiffLine)) void {
         added.noNewline = false;
         lines.items[i] = removed;
         must(lines.insert(a, i + 1, added));
+        return;
+    }
+}
+
+/// The last line of the old file, without a line break, picked as removed while a line of context
+/// follows it, an added line that is not picked: on the old side of the patch, the file after the
+/// discard, it is no longer the last line, and gets its break. The mirror of `endsWithoutNewline`,
+/// for a patch that keeps the new side.
+fn removedGetsNewline(lines: []t.DiffLine) void {
+    for (lines, 0..) |*line, i| {
+        if (line.kind != .removed or !line.noNewline) continue;
+        for (lines[i + 1 ..]) |after| {
+            if (after.kind == .context) break;
+        } else return;
+        line.noNewline = false;
         return;
     }
 }
@@ -682,6 +698,35 @@ test "a last line without a break that lines follow on the other side gets its b
     try expectEqual(.{ .added, false }, .{ lines[2].kind, lines[2].noNewline });
     try expectEqual(.{ .added, true }, .{ lines[3].kind, lines[3].noNewline });
     try expectEqualStrings("@@ -1,2 +1,3 @@", staged[0].header);
+}
+
+test "a removed last line without a break that a kept line follows gets its break in a discard" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // "a\nb" became "a\nB\n": git removes "b" without its break, and adds "B".
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "@@ -1,2 +1,2 @@",
+        .oldStart = 1,
+        .oldLines = 2,
+        .newStart = 1,
+        .newLines = 2,
+        .lines = &.{
+            .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
+            .{ .kind = .removed, .oldLine = 2, .text = "b", .noNewline = true },
+            .{ .kind = .added, .newLine = 2, .text = "B" },
+        },
+    }};
+    // "-b" alone taken back: "B" stays as context after it, so "b" is no longer the last line.
+    const discarded = discardPatch(a, hunks, &.{ false, true, false });
+    const lines = discarded[0].lines;
+    try expectEqual(3, lines.len);
+    try expectEqual(.{ .removed, false }, .{ lines[1].kind, lines[1].noNewline });
+    try expectEqual(.{ .context, false }, .{ lines[2].kind, lines[2].noNewline });
+    try expectEqualStrings("@@ -1,3 +1,2 @@", discarded[0].header);
+    // With "+B" taken back too, "b" is the last line again, and stays without its break.
+    const both = discardPatch(a, hunks, &.{ false, true, true });
+    try expectEqual(.{ .removed, true }, .{ both[0].lines[1].kind, both[0].lines[1].noNewline });
 }
 
 test "the patch of a hunk of one line on each side starts at that line" {

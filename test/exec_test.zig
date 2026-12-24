@@ -9795,6 +9795,17 @@ test "a discard takes picked lines back out of the working tree, and leaves the 
     try expectEqualStrings("a\nB\n", try s.read("work/end.txt"));
 }
 
+test "a discard of a removed last line without its break keeps it apart from the line that follows" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "end.txt", "a\nb", "Add end");
+    try s.write("work/end.txt", "a\nB\n");
+    // "b" comes back before "B", which stays: it needs the break it had not as the last line.
+    try discardLines(s, repo, "end.txt", &.{"b"});
+    try expectEqualStrings("a\nb\nB\n", try s.read("work/end.txt"));
+}
+
 test "a patch whose lines a file no longer has is refused, and leaves the index and the working tree" {
     const s = try Sandbox.create();
     defer s.destroy();

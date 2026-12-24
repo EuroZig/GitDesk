@@ -205,9 +205,15 @@ enum Menus {
     /// A menu of a view, and whether the user chose one of its items.
     @MainActor
     final class Open: NSObject, NSMenuDelegate {
+        /// What an item sends, which it holds as its `representedObject`: an item clicked sends what
+        /// it showed, though an event drew the menu's items again while it blinked.
+        private final class Send: NSObject {
+            let run: () -> Void
+            init(_ run: @escaping () -> Void) { self.run = run }
+        }
+
         let menu = NSMenu()
         private(set) var chosen = false
-        private var sends: [() -> Void] = []
         /// Draws the items again from the event `shown`, while the menu is open, where its items
         /// follow what is typed into it; nil for a menu drawn once.
         var refresh: ((Shown) -> Void)?
@@ -229,14 +235,13 @@ enum Menus {
             guard shown.can(action) || dims else { return }
             let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
-            item.tag = sends.count
+            item.representedObject = Send(send)
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.isEnabled = shown.can(action)
             item.explain(action, in: shown)
             item.state = on ? .on : .off
             item.subtitle = subtitle
             item.badge = badge.map { NSMenuItemBadge(string: $0) }
-            sends.append(send)
             menu.addItem(item)
         }
 
@@ -300,7 +305,6 @@ enum Menus {
         /// Takes away the items after `kept`, the first of the menu, which has nothing to send.
         func removeItems(after kept: NSMenuItem) {
             while let last = menu.items.last, last !== kept { menu.removeItem(last) }
-            sends = []
         }
 
         /// Closes the menu and runs `send`, as a choice of one of its items does.
@@ -316,7 +320,7 @@ enum Menus {
 
         @objc private func picked(_ item: NSMenuItem) {
             chosen = true
-            sends[item.tag]()
+            (item.representedObject as? Send)?.run()
         }
     }
 

@@ -311,6 +311,8 @@ const Asked = struct {
 };
 
 pub const Journey = struct {
+    /// What the app core and the journey allocate with (`freedTraps`).
+    safe: std.heap.SafeAllocator,
     gpa: Allocator,
     arena: std.heap.ArenaAllocator,
     /// The app core, of every window.
@@ -428,18 +430,34 @@ pub const Journey = struct {
         return beginWith(.every(started));
     }
 
+    /// The options of a journey's allocator, under which a read of what the app core freed fails its
+    /// journey: what is 192 bytes or more, as each buffer of an arena, is a mapping of its own on
+    /// the page allocator, which its free unmaps, so that a read of it after ends the test at the
+    /// read; what is smaller is overwritten as it is freed. Leaks are logged, which fails the test,
+    /// as under `std.testing.allocator`, whose buckets keep a freed buffer of an arena readable.
+    const freedTraps: std.heap.SafeAllocator.Options = .{
+        .bucket_size_log2 = 8,
+        .check_write_after_free = true,
+    };
+
     fn beginWith(given: App.Given) !*Journey {
-        const gpa = std.testing.allocator;
-        const j = try gpa.create(Journey);
-        const core = App.create(gpa, given);
+        // The journey is allocated apart from its allocator, which it holds.
+        const j = try std.heap.page_allocator.create(Journey);
         j.* = .{
-            .gpa = gpa,
-            .arena = .init(gpa),
-            .core = core,
-            .app = core.none,
+            .safe = .init(std.heap.page_allocator, freedTraps),
+            .gpa = undefined,
+            .arena = undefined,
+            .core = undefined,
+            .app = undefined,
             .rt = undefined,
-            .counter = .init(gpa),
+            .counter = undefined,
         };
+        const gpa = j.safe.allocator();
+        j.gpa = gpa;
+        j.arena = .init(gpa);
+        j.core = App.create(gpa, given);
+        j.app = j.core.none;
+        j.counter = .init(gpa);
         j.rt = Rt.create(gpa, .of(j.core));
         if (recording) |r| r.begin(r.ptr, j.rt, given);
         j.counter.listen(j.rt);
@@ -659,7 +677,8 @@ pub const Journey = struct {
         j.commits_shown.deinit(j.gpa);
         j.sidebars_shown.deinit(j.gpa);
         j.arena.deinit();
-        j.gpa.destroy(j);
+        _ = j.safe.deinit();
+        std.heap.page_allocator.destroy(j);
     }
 
     /// The steps of Op.LoadAppState, answered as the executors do with the state `options` say.

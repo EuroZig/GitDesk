@@ -46,6 +46,7 @@ test "a search lists the commits of the whole history it found, in pages, and an
     try expectEqual(journey.M.reasonOf(.canEditMessage, .searching), held.reason);
     j.send(.dismiss, {});
     // A commit found is selected, and shows its details; it is not reordered in the search.
+    model = try j.modelOf(.HistoryView);
     try expect(!model.commits.?.items[0].rewritable);
     j.send(.@"commit.select", .{ .shas = &.{"f3"} });
     try expectEqualStrings("f3", (try j.modelOf(.HistoryView)).commit.?.sha);

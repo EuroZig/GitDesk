@@ -155,7 +155,9 @@ The levels are the library's. GitDesk's tests at each level:
     event each window that shows a view is held to GitDesk's invariants
     (`test/gitdesk_invariants.zig`), as the simulation holds it, and to showing no `Internal` and
     no `Result.Invalid`, as its error or in its notice, but in a journey that says it expects one
-    (`expects_internal`)
+    (`expects_internal`). A journey allocates on an allocator of its own (`freedTraps`), under
+    which what the app core frees of 192 bytes or more, as each buffer of an arena, is unmapped,
+    so that a read of it after ends the journey at the read
 - Executors
   - What: The executor of each effect against real git in temporary repositories: what it
     reads, what it leaves in the repository and in the app's state, and how it fails. The reads

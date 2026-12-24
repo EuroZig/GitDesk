@@ -1206,7 +1206,9 @@ final class UIScript {
 
     /// Why a click on `view` at `points` of its window, called `name`, is to wait, or nil. A sheet
     /// that is still closing takes the clicks of its window, as may a popover the app closed, by a
-    /// click under it or for the core, while it closes. The click lands on the view: one that still
+    /// click under it or for the core, while it closes. One closed by a click under it waits also
+    /// until the core shows another view for its dismiss: a click before that goes for the event
+    /// that showed the popover, and is refused as stale. The click lands on the view: one that still
     /// covers it, such as the screen it replaces, or a view under it while it is not laid out yet
     /// takes it otherwise. A table takes the clicks of its rows' views. Where `paced`, the click
     /// comes once `tooSoonAfterClick` no longer holds: the first of a double click, and a left click

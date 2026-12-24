@@ -292,7 +292,8 @@ The levels are the library's. GitDesk's tests at each level:
   - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
     or `holds`, which runs a shell command, tries again until it holds, and a command that acts
     on a view until the view is there, enabled and not covered, a click also until no sheet and
-    no popover the app closed is still closing, and a click on a row of a table and the first
+    no popover the app closed is still closing, one the user closed until the core shows another
+    view for its dismiss, and a click on a row of a table and the first
     click of a double click until one and a half times the system's double-click interval passed
     since the click before, which a table would count as one more of the same clicks, each for
     15 seconds before it fails with what it waited for. A command that acts settles before the

@@ -424,9 +424,12 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     private weak var closingPopover: NSPopover?
 
     /// Whether a popover is still closing, for the script that drives the app: its click waits for
-    /// that, as it waits for a sheet that is still closing.
+    /// that, as it waits for a sheet that is still closing. A popover the user closed is closing
+    /// until the core shows another view, as `closedByUser` holds it: a click before that would be
+    /// sent for the event that showed the popover, which the core refuses as stale once it took the
+    /// dismiss.
     var popoverClosing: Bool {
-        closingPopover?.isShown == true
+        closingPopover?.isShown == true || closedByUser != nil
     }
 
     func popoverWillClose(_ notification: Notification) {

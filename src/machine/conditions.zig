@@ -1105,14 +1105,18 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// No remote holds the commit named, of the history of the current branch: it is reset to.
-        pub fn commitNotPushed(
+        /// No remote holds the commit named, of the history of the current branch, and nothing
+        /// waits: it is reset to. git takes a reset --mixed during a merge, and gives the merge up
+        /// with no abort; during a rebase it moves HEAD under it.
+        pub fn canResetToCommit(
             sha: ?[]const u8,
             pushed: ?bool,
             showsOther: bool,
             isMoving: bool,
+            operation: ?t.Operation,
         ) uim.Holds(t.ResetWithheld) {
             if (isMoving) return .{ .no = .moving };
+            if (operation != null) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
             if (sha == null) return .{ .no = .notOne };
             if (pushed == true) return .{ .no = .pushed };

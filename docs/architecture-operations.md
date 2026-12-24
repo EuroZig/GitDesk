@@ -591,7 +591,7 @@ none crosses as JSON text.
   the path as they take the menu's. A status that says the file is no change clears the
   selection, and the items with it. The items of a commit's menu are actions of `HistoryView`
   too, each given the one commit selected as a `MaybeSha` (`Window.selectedCommit`), null while
-  none or several are, and read by the menu's conditions `commitIsHead`, `commitNotPushed`,
+  none or several are, and read by the menu's conditions `commitIsHead`, `canResetToCommit`,
   `commitIsNotHead`, `commitHasTag`, `oneCommitSelected` and `oneCommitOfCurrentSelected`, with
   their reasons, none of them while commits are moved by the keyboard: they prove the commit
   there, so the dialogs and operations they lead to require it, and `Amend.Route` warns of a

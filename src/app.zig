@@ -1627,7 +1627,7 @@ pub const Window = struct {
             .canCherryPick,
             .commitIsHead,
             .commitIsNotHead,
-            .commitNotPushed,
+            .canResetToCommit,
             .commitHasTag,
             .commitNotMerge,
             .canBranchFromCommit,

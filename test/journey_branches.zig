@@ -364,9 +364,9 @@ test "checking out the branch checked out, or the remote's branch it tracks, doe
     try expectEqualStrings("feature-x", checkout.branch);
 }
 
-test "a checkout, a new branch and the deletion of the current branch wait until a merge that waits ends" {
+test "a checkout, a new branch, a reset and the deletion of the current branch wait until a merge that waits ends" {
     // git refuses a switch while anything waits: each is withheld with the words a rebase is,
-    // "Continue or abort … first" (docs/decisions.md).
+    // "Continue or abort … first" (docs/decisions.md), and so is a reset to a commit.
     const j = try Journey.start(.{});
     defer j.destroy();
     const branches: []const []const u8 = &.{ "main", "feature-x", "topic" };
@@ -406,6 +406,9 @@ test "a checkout, a new branch and the deletion of the current branch wait until
     try expectEqual(.waiting, (try j.withheld(.@"commit.checkout")).?.reason.commitIsNotHead);
     try expectEqualStrings(merge_waits, try j.why(.@"commit.checkout"));
     try expectEqual(.waiting, (try j.withheld(.@"commit.createBranch")).?.reason.canBranchFromCommit);
+    // A reset --mixed, which git takes, would give the merge up with no abort.
+    try expectEqual(.waiting, (try j.withheld(.@"commit.reset")).?.reason.canResetToCommit);
+    try expectEqualStrings(merge_waits, try j.why(.@"commit.reset"));
     j.send(.dismiss, {});
 
     // Once the merge is over, each is offered again.

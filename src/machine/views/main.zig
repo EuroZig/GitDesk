@@ -140,7 +140,7 @@ pub fn commitActions(comptime reorder: uim.def.Action, comptime save_patch: uim.
         .{
             .name = .@"commit.reset",
             .do = .to(.ConfirmResetToCommitDialog),
-            .when = .commitNotPushed,
+            .when = .canResetToCommit,
             .given = commit,
         },
         .{

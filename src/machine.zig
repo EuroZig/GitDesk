@@ -813,11 +813,12 @@ pub const machine: uim.Machine = .{
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
         }, .why = t.AmendWithheld },
-        .{ .name = .commitNotPushed, .reads = &.{
+        .{ .name = .canResetToCommit, .reads = &.{
             .param(.sha),
             .projection(.commitPushed),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
+            .window(.@"repo.operation"),
         }, .why = t.ResetWithheld },
         // git writes no patch of a merge.
         .{ .name = .commitNotMerge, .reads = &.{

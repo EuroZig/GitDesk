@@ -189,8 +189,8 @@ pub const CheckoutCommitWithheld = enum { moving, waiting, notOne, head };
 /// The condition `canBranchFromCommit`, of Create Branch from Commit…, whose branch is checked out.
 pub const BranchFromCommitWithheld = enum { moving, waiting, notOne };
 
-/// The condition `commitNotPushed`.
-pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
+/// The condition `canResetToCommit`.
+pub const ResetWithheld = enum { moving, waiting, otherBranch, notOne, pushed };
 
 /// The conditions `canResetToEntry` and `canBranchFromEntry`, of the items of an entry of the
 /// reflog: an operation waits, or conflicted files are left, which git refuses a reset --keep and

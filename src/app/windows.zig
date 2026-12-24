@@ -516,13 +516,18 @@ pub const App = struct {
         app.logStep(a, op, call, last);
         // A worktree moved: every window that shows it goes on at its new folder, before the call's
         // own reads its status there. One git said it failed to move, whose old folder was gone
-        // after it, is followed once its status is read at the new folder.
+        // after it, is followed once its status at the new folder is read, or failed for a cause
+        // other than a folder that is gone: it is read there once more.
         if (comptime op == .@"Op.RenameWorktree") if (last) |ended| switch (ended) {
             .@"Git.WorktreeMove" => |how| if (how == .result) {
                 app.worktreeMoved(call.request.worktree, call.request.path);
             },
-            .@"Git.Status" => |how| if (how == .result and Window.readWhereMoved(op, call)) {
-                app.worktreeMoved(call.request.worktree, call.request.path);
+            .@"Git.Status" => |how| if (Window.readWhereMoved(op, call)) {
+                const there = switch (how) {
+                    .result => true,
+                    .failure => |failed| failed.name != .@"Repository.Missing",
+                };
+                if (there) app.worktreeMoved(call.request.worktree, call.request.path);
             },
             else => {},
         };

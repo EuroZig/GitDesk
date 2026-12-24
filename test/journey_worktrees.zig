@@ -752,6 +752,32 @@ test "a worktree git said it failed to move, at neither folder, stays where it w
     try expect(j.app.status_unread);
 }
 
+// The old folder is gone, and the read at the new one failed for another cause: the folder is
+// there, and the window goes on there as after a move that went through.
+test "a worktree git said it failed to move, unreadable at its new folder, is followed there unread" {
+    const j = try renamedAndFailed();
+    defer j.destroy();
+    try j.fail(.@"Op.RenameWorktree", review_gone);
+    const unreadable: Rt.OpError = .{ .name = .@"Git.Failed", .cause = "fatal: index file corrupt" };
+    try expectEqualStrings(renamed, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.fail(.@"Op.RenameWorktree", unreadable);
+    // The window is there already, and reads it once more.
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    try expectEqualStrings(renamed, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.fail(.@"Op.RenameWorktree", unreadable);
+    const saved = try j.step(.@"Op.RenameWorktree", .@"State.Open");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqualStrings(renamed, saved.worktree.?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"State.Open" = {} });
+    // The call fails with what git said, and the window says the status is unread.
+    try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog, .ErrorDialog });
+    try expectEqualStrings(not_written, (try j.shown()).@"error".?.cause);
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    try expectEqualStrings(renamed, j.app.openWorktreeOf(journey.demo).?);
+    try expectEqualStrings("Review", j.core.shared.draftOf(renamed).?.summary);
+    try expect(j.app.status_unread);
+}
+
 // ---- the commit form of a worktree ----
 
 test "the commit form is of the worktree it was written in, and comes back with it" {

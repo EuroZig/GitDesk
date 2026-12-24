@@ -49,6 +49,8 @@ final class FileLinesView: NSObject {
         }
         joined.addAttribute(.paragraphStyle, value: DiffLines.paragraph(tabSize: tabSize),
                             range: NSRange(location: 0, length: joined.length))
+        text.said = lines.map(\.text.string).joined(separator: "\n") as NSString
+        RowTextView.standIns(joined)
         gutter.lines = lines
         if let storage = text.textStorage, storage.isEqual(to: joined) {
             gutter.place()
@@ -79,9 +81,21 @@ final class FileLinesView: NSObject {
 /// The text of a file's lines: Copy copies what is selected, Select All selects every line, and
 /// Edit › Find finds in its find bar, as any text view does.
 final class FileTextView: RowTextView {
+    /// The lines as the file holds them, where the text draws a stand-in of a character that breaks
+    /// a line (`RowTextView.standIns`), each of the same length: Copy copies what they hold.
+    var said: NSString = ""
+
     init() {
         super.init(inset: DiffLines.pad)
         setAccessibilityIdentifier("files.lines")
+    }
+
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        // The text is plain: what types the selection is offered as, it is its characters.
+        guard said.length == textStorage?.length else { return super.writeSelection(to: pboard, types: types) }
+        let selected = selectedRanges.map { said.substring(with: $0.rangeValue) }.joined(separator: "\n")
+        pboard.declareTypes([.string], owner: nil)
+        return pboard.setString(selected, forType: .string)
     }
 
     @available(*, unavailable)

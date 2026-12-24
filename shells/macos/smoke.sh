@@ -83,6 +83,10 @@
 #                        bidirectional control whose line endings git converts, a file not tracked
 #                        whose line endings it converts, and side by side a commit's file with the
 #                        control in the history, and one with no warning
+#   line-breaks          lines that hold a line separator and a lone CR, each a row of the diff
+#                        drawn with a stand-in: the line after them left out from its gutter, a
+#                        word of it picked in its text, and committed; in Files a line of them
+#                        copied as it is
 #   history         the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
@@ -587,7 +591,8 @@ set -e
 parts="first-session german lines commit-options commit-template commit-templates co-authors placeholders
 placeholder-values split hunk-controls
 diff-settings file-marks several-files
-under-popovers text-selection find diff-colors words images diff-warnings history history-pages history-search
+under-popovers text-selection find diff-colors words images diff-warnings line-breaks history history-pages
+history-search
 history-author
 history-graph
 file-history
@@ -2766,6 +2771,64 @@ click commit:$spelled
 click commitFile:numbers.txt
 wait diff.right
 gone diff.warning.0
+quit
+SCRIPT
+session
+}
+
+# ---- lines that hold a character the text system breaks a line at ----
+part_line_breaks() {
+begin line-breaks
+numbers_repo
+seq 1 12 > breaks.txt
+git add breaks.txt
+git commit -qm "Add breaks"
+# Lines 5 to 7 changed: the fifth holds U+2028, LINE SEPARATOR, the sixth a lone CR. Rows of the
+# diff, from 0: the header, 2 to 4, -5, -6, -7, the two lines that hold them, +seven, 8 to 10, and
+# the row after the hunk, under which 11 and 12 are hidden.
+separator="$(printf '\342\200\250')"
+printf '%s\n' 1 2 3 4 "five${separator}and a half" "$(printf 'six\rand a half')" seven 8 9 10 11 12 > breaks.txt
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click include:new.txt
+state include:new.txt off
+click file:breaks.txt
+rows diff.lines 14
+mark diff.lines 7 on
+mark diff.lines 9 on
+snapshot $out/47a-line-breaks
+# A click in the gutter of +seven leaves it out alone; a double click in its text picks its word,
+# and in the text of 10 that one.
+gutter diff.lines 9
+mark diff.lines 9 off
+mark diff.lines 8 on
+mark diff.lines 7 on
+mark diff.lines 0 mixed
+textword diff.lines 9:1
+textselection seven
+textword diff.lines 12:0
+textselection 10
+snapshot $out/47b-line-breaks-left-out
+type commit.summary Break lines
+click commit.submit
+expect commit.last Committed: Break lines
+quit
+SCRIPT
+session
+# The commit holds the two lines that hold the breaks, and not +seven.
+test "$(git show HEAD:breaks.txt)" = "$(printf '%s\n' 1 2 3 4 "five${separator}and a half" \
+    "$(printf 'six\rand a half')" 8 9 10 11 12)"
+# Files: the lines of HEAD's file, a row each, the fifth copied with its line separator.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.files
+select sidebar.files
+wait files.tree
+select treeFile:breaks.txt
+expect files.name breaks.txt
+textline files.lines 7 8
+$(copies "linedrag files.lines 5 5" "key cmd+c" "five${separator}and a half")
+snapshot $out/47c-line-breaks-files
 quit
 SCRIPT
 session

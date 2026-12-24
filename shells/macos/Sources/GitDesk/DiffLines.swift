@@ -339,7 +339,8 @@ final class DiffLines: NSView {
     // ---- the text ----
 
     /// Shows `rows` as the text of `side`, where they changed since the text was made: a line of
-    /// each row's text, and an empty one after them for the row after the last hunk. The side
+    /// each row's text, a character that would break it drawn as its stand-in
+    /// (`RowTextView.standIns`), and an empty one after them for the row after the last hunk. The side
     /// keeps the lines of the rows, as the shell keeps them.
     private func showText(of side: DiffSideView, _ rows: [gd_DiffRow?]) {
         let lineCount = rows.count + (end == nil ? 0 : 1)
@@ -365,6 +366,7 @@ final class DiffLines: NSView {
         side.text.widest = CGFloat(longest) * DiffLines.column
         let attributes = DiffLines.attributes(tabSize: tabSize)
         let styled = NSMutableAttributedString(string: texts.joined(separator: "\n"), attributes: attributes)
+        RowTextView.standIns(styled)
         for (index, shownLine) in shownLines.enumerated() {
             guard let shownLine else { continue }
             if shownLine.kind == GD_DiffRowKind_hunk {

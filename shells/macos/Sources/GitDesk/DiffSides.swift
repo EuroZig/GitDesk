@@ -185,6 +185,37 @@ class RowTextView: NSTextView {
         return (storage, container)
     }
 
+    /// Draws each character of `text` that the text system would break a line at, within a line of
+    /// it, as its stand-in, a control picture or a pilcrow of one unit as it is: a line of the text
+    /// is a row, where the gutter has it. A CR before the LF that ends a line, or at the end of the
+    /// text, stays, as the two are one line end.
+    static func standIns(_ text: NSMutableAttributedString) {
+        let string = text.mutableString
+        let count = string.length
+        guard count > 0 else { return }
+        var units = [unichar](repeating: 0, count: count)
+        string.getCharacters(&units, range: NSRange(location: 0, length: count))
+        for (at, unit) in units.enumerated() {
+            guard let standIn = standIn(of: unit) else { continue }
+            if unit == 0x0D, at + 1 == count || units[at + 1] == 0x0A { continue }
+            text.replaceCharacters(in: NSRange(location: at, length: 1),
+                                   with: String(utf16CodeUnits: [standIn], count: 1))
+        }
+    }
+
+    /// What draws a character that breaks a line in a row: VT, FF and CR their control pictures,
+    /// NEL and the line separator the symbol for a new line, the paragraph separator a pilcrow.
+    private static func standIn(of unit: unichar) -> unichar? {
+        switch unit {
+        case 0x0B: 0x240B
+        case 0x0C: 0x240C
+        case 0x0D: 0x240D
+        case 0x85, 0x2028: 0x2424
+        case 0x2029: 0x00B6
+        default: nil
+        }
+    }
+
     /// It widened to the widest line laid out: what holds it sizes it again.
     var widened: (() -> Void)?
 

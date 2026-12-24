@@ -124,10 +124,10 @@ pub fn issueAt(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue
     return .{ .issue = found.part.link.?.issue, .end = found.end };
 }
 
-/// Where the word that starts at `at` ends: at the next space or line break after it, else at the
-/// end of the text.
+/// Where the word that starts at `at` ends: at the next ASCII white space after it (a space, a
+/// tab, a line feed, a carriage return), else at the end of the text.
 fn endOfWord(text: []const u8, at: usize) usize {
-    for (text[at + 1 ..], at + 1..) |c, place| if (c == ' ' or c == '\n') return place;
+    for (text[at + 1 ..], at + 1..) |c, place| if (std.ascii.isWhitespace(c)) return place;
     return text.len;
 }
 
@@ -649,8 +649,15 @@ test "a closing word right before a link of an open issue with a `#` closes it, 
     }.of;
     for ([_][]const u8{
         "Closes #40",             "fixes gh#40.", "RESOLVED: #40",       "Fixed\t#040",
-        "Take it, close #40 now", "(fix #40)",    "Resolves  GitHub#40",
+        "Take it, close #40 now", "(fix #40)",    "Resolves  GitHub#40", "Fixes #40\tsee below",
+        "Fixes #40\r\nMore",
     }) |text| try testing.expectEqualStrings("a ", try ids(a, text, context));
+    // A word ends at any ASCII white space: the link is the number alone.
+    for ([_][]const u8{ "Fixes #40\tsee below", "Fixes #40\r\nMore" }) |text| {
+        const link = parts(a, text, context)[1];
+        try testing.expectEqualStrings("#40", link.text);
+        try testing.expectEqualStrings(issues[0].id, link.link.?.issue.id);
+    }
     try testing.expectEqualStrings("a 2 ", try ids(a, "Fixes #40, resolves #2c41cac and fixes #40", context));
     // A mention, a word that goes on or is part of one, a word for each issue but the first, a
     // closed issue, an id without a `#`, a number of none of the area, and a line between.

@@ -153,7 +153,9 @@ has landed. Never wait
 for a command in a shell loop (`until … do sleep`, `while pgrep …`), in Bash or in Monitor:
 a command in the background notifies the one that started it when it ends. The output of a run that
 is long goes to a file in the scratch space, and what failed is read from there with Grep,
-not the whole file.
+not the whole file. What a run in a slot that failed printed is kept as well, in the file the
+last column of its line in `~/Library/Caches/GitDesk/slots.tsv` names. `tools/slot.test.sh`
+is run after a change to `tools/slot.sh`, and `tools/land.test.sh` after one to `tools/land.sh`.
 
 Run `zig fmt` on what you changed. There is no lint step. Keep lines within 120 characters,
 and put `comptime` and `Allocator` parameters first. The hooks of `.claude/settings.json`

@@ -134,7 +134,7 @@ fn pushOfIndex(
     _ = try r.out(&.{ "read-tree", "HEAD" });
     _ = try r.out(&.{ "reset", "--quiet", index, from, "--pathspec-file-nul" });
     const deleted = try r.out(&.{
-        "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=D", "HEAD", index,
+        "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=D", "HEAD", index, "--",
     });
     var back: std.ArrayList([]const u8) = .empty;
     try back.appendSlice(r.arena, &.{ "reset", "--quiet", "HEAD", "--" });

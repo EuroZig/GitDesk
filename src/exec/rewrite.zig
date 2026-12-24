@@ -299,7 +299,7 @@ fn parentOf(work: *Work, sha: []const u8) !?[]const u8 {
 fn historyAfter(work: *Work, base: ?[]const u8) ![]const []const u8 {
     const r = &work.run;
     const range = if (base) |from| try work.arena.print("{s}..HEAD", .{from}) else "HEAD";
-    const text = try r.out(&.{ "rev-list", "--reverse", "--parents", range });
+    const text = try r.out(&.{ "rev-list", "--reverse", "--parents", range, "--" });
     var commits: std.ArrayList([]const u8) = .empty;
     var lines = std.mem.tokenizeAny(u8, text, "\r\n");
     while (lines.next()) |line| {

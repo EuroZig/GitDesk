@@ -925,6 +925,20 @@ test "discarding all changes of a branch without a commit empties the index" {
     try expectEqual(0, (try s.status(repo)).changes.len);
 }
 
+test "a file named HEAD at the top of the working tree leaves a discard of all changes the last commit" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "HEAD", "head\n", "Add HEAD");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "changed\n");
+    try s.write("work/HEAD", "changed\n");
+    try s.call(.@"Git.ResetHard", repo, {});
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expectEqualStrings("head\n", try s.read("work/HEAD"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+}
+
 test "a discard deletes what git doesn't track but a repository of its own, which it names" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -6381,6 +6395,20 @@ test "a stash of some files leaves the others" {
     try expectEqualStrings("b, added\n", try s.read("work/b.txt"));
 }
 
+test "a file named HEAD at the top of the working tree leaves a stash of one file the last commit" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "HEAD", "head\n", "Add HEAD");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/HEAD", "head, changed\n");
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made != null);
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expectEqualStrings("head, changed\n", try s.read("work/HEAD"));
+    try expectChanges(&.{.{ .path = "HEAD", .kind = .modified }}, (try s.status(repo)).changes);
+}
+
 /// Waits, some ten seconds at most, until the tool of the test noted `line`: a diff tool starts
 /// beside the call, which ends first.
 fn toolNoted(s: *Sandbox, line: []const u8) !void {
@@ -9667,6 +9695,17 @@ test "a reword a hook refuses waits as a rebase at its commit, and HEAD's change
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqualStrings("Add d\nAdd c\nAdd b\nAdd a\n", try summaries(s, "work"));
+}
+
+test "a file named HEAD at the top of the working tree leaves a reword of the first commit its history" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "HEAD", "head\n", "Add HEAD");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.call(.@"Git.Reword", repo, reword(try s.revParse("work", "HEAD~1"), "Add HEAD first", ""));
+    try expectEqualStrings("Add a\nAdd HEAD first\n", try summaries(s, "work"));
+    try expectEqual(null, (try s.status(repo)).operation);
 }
 
 test "a reword of the first of 3000 commits hands git more steps than a variable of the environment holds" {

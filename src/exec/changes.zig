@@ -645,7 +645,7 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
     // The files the commit has that the working tree lacks, deleted in it or in the index too.
     // The plumbing command: `git diff` refreshes the index, and writes it under its lock.
     const a = work.arena;
-    const deleted = try r.out(&.{ "diff-index", "--name-only", "-z", "--no-renames", "--diff-filter=D", "HEAD" });
+    const deleted = try r.out(&.{ "diff-index", "--name-only", "-z", "--no-renames", "--diff-filter=D", "HEAD", "--" });
     var lacking: std.ArrayList([]const u8) = .empty;
     var paths = std.mem.tokenizeScalar(u8, deleted, 0);
     while (paths.next()) |path| {
@@ -667,7 +667,7 @@ pub fn resetHard(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
     if (try hasHead(r)) {
-        _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD" });
+        _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD", "--" });
         try submodules.reset(r, null);
     } else try untrack(work, null);
 }

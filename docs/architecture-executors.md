@@ -814,7 +814,9 @@ Why: [ADR 0042](adr/index.md#0042).
   ([ADR 0149](adr/index.md#0149)).
 - **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
   git through its sequence editor
-  ([ADR 0090](adr/index.md#0090)).
+  ([ADR 0090](adr/index.md#0090)): a shell function that copies them over git's list from
+  `GITDESK_REBASE_STEPS` in the git folder, which goes once git has run, so a rebase of any
+  length reaches git.
   The place of a move is named by the commit above it: the commits move to right before it,
   which is then the child of the newest of them, or to the newest end, which names none, and
   keep their order in the history. Every place has a commit loaded to name, the place under the
@@ -822,15 +824,14 @@ Why: [ADR 0042](adr/index.md#0042).
   commit named, so under a last row that has a parent only commits loaded are written again,
   and under the first commit it is a rebase from the root. A squash keeps the commit squashed
   into in its place, with the message of its request: git's editor of the message is a shell
-  function, as the sequence editor is, that writes the message from a variable of the command's
-  environment over git's, and `commit.cleanup=whitespace` keeps its lines that start with `#`,
-  as a commit with `-m` does; no program of GitDesk's runs. A squash that stops at a conflict
-  takes git's message, that of the commit squashed into and then the others', once it
-  continues, since `Git.Continue` runs git's editor as `true`. Either is refused over changes of the
-  working tree and across a merge, and a conflict waits as a rebase. The history says which
-  commit is a merge, and the app core sends neither across a merge it has loaded, the commit a
-  drop names being written again too, nor with commits dropped next to or onto themselves,
-  which is no action
+  function too, that writes the message from a variable of the command's environment over git's,
+  and `commit.cleanup=whitespace` keeps its lines that start with `#`, as a commit with `-m`
+  does; no program of GitDesk's runs. A squash that stops at a conflict takes git's message,
+  that of the commit squashed into and then the others', once it continues, since
+  `Git.Continue` runs git's editor as `true`. Either is refused over changes of the working tree
+  and across a merge, and a conflict waits as a rebase. The history says which commit is a merge,
+  and the app core sends neither across a merge it has loaded, the commit a drop names being
+  written again too, nor with commits dropped next to or onto themselves, which is no action
   ([ADR 0108](adr/index.md#0108)). GitHub Desktop names the place so (docs/decisions.md).
 - **Moving commits by the keyboard.** "Reorder Commit" of a commit's menu, `commit.reorder`,
   starts a move in the history (`Op.BeginReorder`), and opens no view: of the commit of the menu,

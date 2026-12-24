@@ -5,8 +5,10 @@
 //! Each is an interactive rebase whose steps GitDesk writes
 //! (docs/adr/index.md#0090):
 //! git hands the list of steps to its sequence editor, which is a shell
-//! function that writes the steps from a variable of the command's
-//! environment over it. A step that stops at a conflict leaves the rebase
+//! function that copies the steps over it from a file of the git folder,
+//! which a variable of the command's environment names: the file holds a
+//! list of any length, which a variable of the environment does not, and it
+//! goes once git has run. A step that stops at a conflict leaves the rebase
 //! waiting, as `Git.Rebase` does, for `Git.Continue` or `Git.Abort`. Changes
 //! of the working tree make git refuse, and nothing changes; so does a merge
 //! among the commits that would be written again.
@@ -17,11 +19,13 @@ const Work = @import("work.zig").Work;
 const waiting = @import("waiting.zig");
 const t = shared.t;
 
-/// The variable of the environment that holds the steps of the rebase.
-const steps_variable = "GITDESK_REBASE_STEPS";
+/// The file of the git folder the steps of the rebase are written to, and the variable of the
+/// environment that holds its path. The calls of a repository that change it run one at a time,
+/// so one name serves them all.
+const steps_file = "GITDESK_REBASE_STEPS";
 
-/// The sequence editor, which writes the steps over git's, with the file of the steps after it.
-const sequence_editor = overwriting(steps_variable);
+/// The sequence editor, with git's file of the steps after it, which copies the steps over it.
+const sequence_editor = "f() { cat \"$" ++ steps_file ++ "\" > \"$1\"; }; f";
 
 /// The variable of the environment that holds the message of a squash.
 const message_variable = "GITDESK_SQUASH_MESSAGE";
@@ -236,9 +240,11 @@ pub fn rebaseOf(work: *Work, target: []const []const u8, steps: []const u8) !voi
 fn rebaseWith(work: *Work, target: []const []const u8, steps: []const u8, messages: Messages) !void {
     const r = &work.run;
     const confined = r.env orelse return r.fail("no repository is open", .{});
+    const steps_path = try work.writeInGitFolder(steps_file, "the steps of the rebase", steps);
+    defer std.Io.Dir.cwd().deleteFile(work.io, steps_path) catch {};
     var env = try confined.clone(work.arena);
     try env.put("GIT_SEQUENCE_EDITOR", sequence_editor);
-    try env.put(steps_variable, steps);
+    try env.put(steps_file, steps_path);
     switch (messages) {
         .none => {},
         .written => |text| {

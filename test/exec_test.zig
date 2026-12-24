@@ -9613,10 +9613,40 @@ test "a reword a hook refuses waits as a rebase at its commit, and HEAD's change
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqual(0, stopped.conflicts.len);
+    // The file of the steps goes once git stopped, as once it ends.
+    try expect(!try s.exists("work/.git/GITDESK_REBASE_STEPS"));
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqualStrings("Add d\nAdd c\nAdd b\nAdd a\n", try summaries(s, "work"));
+}
+
+test "a reword of the first of 3000 commits hands git more steps than a variable of the environment holds" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // 3000 steps of 46 bytes are more than Linux takes as one string of the environment, made by
+    // one `git fast-import`, each commit writing `n.txt` again.
+    const count = 3000;
+    var stream: std.Io.Writer.Allocating = .init(s.arena());
+    for (0..count) |n| {
+        const data = try s.arena().print("{d}\n", .{n});
+        try stream.writer.print("commit refs/heads/long\ncommitter Ada Lovelace <ada@example.com> {d} +0000\n" ++
+            "data 7\nCommit\nM 644 inline n.txt\ndata {d}\n{s}\n", .{ 1_700_000_000 + n, data.len, data });
+    }
+    try s.write("long.stream", stream.written());
+    const load = try s.arena().print("alias.load=!git fast-import --quiet < '{s}'", .{try s.path("long.stream")});
+    _ = try s.git("work", &.{ "-c", load, "load" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "long" });
+    const head_tree = try s.revParse("work", "HEAD^{tree}");
+
+    const first = trimmed(try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }));
+    try s.call(.@"Git.Reword", repo, reword(first, "The first", ""));
+    try expectEqualStrings("The first\n", try s.git("work", &.{ "log", "--format=%s", "--max-parents=0", "HEAD" }));
+    try expectEqualStrings("3000\n", try s.git("work", &.{ "rev-list", "--count", "HEAD" }));
+    try expectEqualStrings(head_tree, try s.revParse("work", "HEAD^{tree}"));
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expect(!try s.exists("work/.git/GITDESK_REBASE_STEPS"));
 }
 
 // ---- picked lines ----

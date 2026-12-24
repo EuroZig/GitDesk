@@ -560,14 +560,11 @@ enum Menus {
             // The templates by their names, git's first, then Edit Templates… after a separator. A
             // pick replaces the message, which ⌘Z brings back
             // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-            let fields = gd_form_CommitMessageForm(shown.window)?.pointee
-            let summary = fields.flatMap { optional($0.has_summary, $0.summary) } ?? ""
-            let description = fields.flatMap { optional($0.has_description, $0.description) } ?? ""
             for (place, item) in list(model.items, model.items_len).enumerated() {
                 let pick = item.pick
                 open.add(text(item.name), id: "commitTemplate:\(place)", action: GD_ACTION_commitTemplate_pick,
                          in: shown) {
-                    undoable(summary: summary, description: description, core: core)
+                    TemplateUndo.register(shown, core: core)
                     core.send(pick, gd_send_commitTemplate_pick)
                 }
             }
@@ -665,19 +662,6 @@ enum Menus {
         open.trim()
     }
 
-    /// The message the commit form held before a template replaced it, `summary` and
-    /// `description`, comes back with ⌘Z, as the person's edits of the two fields, as a text field
-    /// undoes an edit.
-    private static func undoable(summary: String, description: String, core: Core) {
-        guard let undo = NSApp.keyWindow?.undoManager else { return }
-        let form = GD_FORM_CommitMessageForm
-        undo.registerUndo(withTarget: core) { core in
-            core.edit(form, summary, gd_edit_CommitMessageForm_summary)
-            core.edit(form, description, gd_edit_CommitMessageForm_description)
-        }
-        undo.setActionName(text(GD_TEXT_commit_templates))
-    }
-
     /// The items of a file's menu that copy its path and open it: the core's words, those that copy
     /// as `files` words them for the changed files they act on, and the platform's for Finder and the
     /// default program.
@@ -751,6 +735,84 @@ enum Menus {
                 core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(email)) }
             }
         }
+    }
+}
+
+/// The undo of a pick of a commit template: the message the commit form held before comes back
+/// with ⌘Z, as the person's edits of its two fields, as a text field undoes an edit
+/// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md). It goes, dimming Undo, once
+/// its message no longer stands: when the core replaces the message after the pick, as a commit
+/// and a reset do, and when the window's form closes or shows another repository, as another area
+/// and another repository have it.
+@MainActor
+final class TemplateUndo {
+    /// The undos of picks not taken back nor gone, each of its window.
+    private static var live: [TemplateUndo] = []
+    private weak var undo: UndoManager?
+    private let window: UInt64
+    private let repository: String?
+    /// The message the form showed at the last event of its window, and how many edits of it the
+    /// core had then: a message changed with no edit was replaced by the core.
+    private var message: [String]
+    private var edits: UInt64
+    /// Whether the pick has replaced the message, which it does first.
+    private var picked = false
+
+    private init(undo: UndoManager, window: UInt64, repository: String?, form: (message: [String], edits: UInt64)) {
+        self.undo = undo
+        self.window = window
+        self.repository = repository
+        message = form.message
+        edits = form.edits
+    }
+
+    /// The pick of a template from the menu of `shown`, which is about to be sent, is undone by
+    /// sending the message its commit form holds.
+    static func register(_ shown: Shown, core: Core) {
+        guard let undo = NSApp.keyWindow?.undoManager, let form = commitForm(shown) else { return }
+        let pick = TemplateUndo(undo: undo, window: shown.c.id, repository: shown.sidebarRepository, form: form)
+        live.append(pick)
+        let before = form.message
+        undo.registerUndo(withTarget: pick) { pick in
+            pick.drop()
+            core.edit(GD_FORM_CommitMessageForm, before[0], gd_edit_CommitMessageForm_summary)
+            core.edit(GD_FORM_CommitMessageForm, before[1], gd_edit_CommitMessageForm_description)
+        }
+        undo.setActionName(text(GD_TEXT_commit_templates))
+    }
+
+    /// Follows an event of a window with the picks of its form.
+    static func follow(_ shown: Shown) {
+        for pick in live where pick.window == shown.c.id {
+            pick.follow(shown)
+        }
+    }
+
+    private func follow(_ shown: Shown) {
+        guard undo != nil, let form = TemplateUndo.commitForm(shown), shown.sidebarRepository == repository else {
+            return drop()
+        }
+        defer { (message, edits) = form }
+        guard form.message != message, form.edits == edits else { return }
+        if picked { drop() } else { picked = true }
+    }
+
+    private func drop() {
+        undo?.removeAllActions(withTarget: self)
+        TemplateUndo.live.removeAll { $0 === self }
+    }
+
+    /// The summary and the description of the commit form of the window of `shown`, and how many
+    /// edits of it the core had; nil where no view of the window has the form.
+    private static func commitForm(_ shown: Shown) -> (message: [String], edits: UInt64)? {
+        for place in (0..<shown.c.stack_len).reversed() {
+            guard let form = shown.c.stack[place].form?.pointee, form.form_id == GD_FORM_CommitMessageForm,
+                  let fields = form.fields?.assumingMemoryBound(to: gd_CommitMessageFields.self).pointee
+            else { continue }
+            return ([optional(fields.has_summary, fields.summary) ?? "",
+                     optional(fields.has_description, fields.description) ?? ""], form.edits)
+        }
+        return nil
     }
 }
 
@@ -993,6 +1055,7 @@ enum MainMenu {
         if let shown { if shown === rendered { return } } else if renderedNone { return }
         rendered = shown
         renderedNone = shown == nil
+        if let shown { TemplateUndo.follow(shown) }
         let main = shown?.main
         let model = shown?.repository
         updateFromDefault?.title = model?.updateFromDefault ?? text(GD_TEXT_update_from_default_branch)
@@ -1384,7 +1447,8 @@ enum MainMenu {
         addShared(SharedItems.filePath, to: file)
 
         let edit = NSMenu(title: localized("Edit"))
-        edit.addItem(withTitle: localized("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let undo = edit.addItem(withTitle: localized("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        undo.identifier = NSUserInterfaceItemIdentifier("menubar.edit.undo")
         edit.addItem(withTitle: localized("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
         edit.addItem(withTitle: localized("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")

@@ -440,7 +440,11 @@ Why: [ADR 0045](adr/index.md#0045).
   list stands under. The text's keys beside a table (`RichTextView.tableCommand`) move the caret
   into it and select it before Delete deletes it. Each command of a table (`TableCommand`, Format ›
   Table and the cell's context menu) remakes the grid's rows and columns of the same cells' views
-  as one step of the window's undo manager, which the text and the cells' typing share. The
+  as one step of the window's undo manager, which the text and the cells' typing share. Where
+  `show` replaces the text with another document, it takes from that undo manager the actions of
+  the text's storage, of its grids and of their cells' storages (`TableHost.forgetUndo`), as
+  `FormTextView.show` and `FormField.show` take those of their text: an undo is of the text it was
+  typed in. The
   format bar and the Format menu act on the cell with the focus, which the host tracks. While a
   cell has the focus its table's columns keep at least the widths they had (`TableGrid.floors`).
   Copy in the editor writes the selection's blocks too (`RichBlocks`, a private pasteboard type),
@@ -645,7 +649,10 @@ Why: [ADR 0045](adr/index.md#0045).
   sending `commitTemplate.pick` with the item's `pick`, a separator, and *Edit Templates…*, which
   sends `commitTemplates.edit`. Before a pick the shell registers on the window's undo manager
   an undo that sends `edit` with the summary and the description the form held, so ⌘Z brings
-  them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). Beside it a
+  them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). `TemplateUndo`
+  follows each event the menu bar is rendered with, and takes the undo away once the form's
+  message changed after the pick with no edit, as a commit and a reset change it, or the form is
+  closed or of another repository. Beside it a
   button sends `commit.coAuthors.toggle`, and the model's `coAuthors` is the field Co-Authors over
   the commit button while it is not null (`CoAuthorsField.swift`,
   [conventions](ux/macos-conventions.md#the-co-authors-of-a-commit)): an `NSTokenField` whose

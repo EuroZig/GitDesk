@@ -180,9 +180,13 @@ final class FormField: NSObject, NSTextFieldDelegate {
         ended()
     }
 
-    /// Shows the value the core holds, if the event includes every edit sent.
+    /// Shows the value the core holds, if the event includes every edit sent. A value that replaces
+    /// what the field is being edited with takes the undo of that typing with it.
     func show(_ value: String, current: Bool) {
         guard current, value != field.stringValue else { return }
+        if let editor = field.currentEditor() as? NSTextView, let storage = editor.textStorage {
+            editor.undoManager?.removeAllActions(withTarget: storage)
+        }
         field.stringValue = value
     }
 
@@ -275,6 +279,9 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     let text = PillTextView.made()
     private let placeholder: NSTextField
     private let edited: (String) -> Void
+    /// The undo manager the last edit was registered with, which keeps its undo while the text is
+    /// out of its window.
+    private weak var undo: UndoManager?
 
     /// A `bezeled` one is drawn as a text field of a form is, on the text's background inside a
     /// thin border, where the others are a filled box, as the commit's description is.
@@ -350,6 +357,7 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     var typed: () -> Void = {}
 
     func textDidChange(_: Notification) {
+        undo = text.undoManager ?? undo
         placeholder.isHidden = !text.string.isEmpty
         edited(text.string)
         typed()
@@ -364,9 +372,14 @@ final class FormTextView: NSObject, NSTextViewDelegate {
         return commands(taken, command)
     }
 
-    /// Shows the value the core holds, if the event includes every edit sent.
+    /// Shows the value the core holds, if the event includes every edit sent. A value that replaces
+    /// the text takes the undo of what was typed with it, which would be applied to a text it was not
+    /// typed in.
     func show(_ value: String, current: Bool) {
-        if current, value != text.string { text.string = value }
+        if current, value != text.string {
+            if let storage = text.textStorage { (text.undoManager ?? undo)?.removeAllActions(withTarget: storage) }
+            text.string = value
+        }
         placeholder.isHidden = !text.string.isEmpty
     }
 

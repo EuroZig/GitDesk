@@ -351,6 +351,10 @@
 #                        heading and a task, reached by Tab and created by ⌘Return
 #   code-block-paste     two lines of a code block copied and pasted into it, saved as lines of the
 #                        Markdown each after a line feed
+#   replaced-undo        an undo that goes with the text it was of: ⌘Z in an issue's description
+#                        opened after another's was edited and in a comment field a comment emptied,
+#                        each leaving the text as it is, and the pick of a commit template, whose
+#                        undo a commit takes, dimming Undo
 #   issue-table          a table of an issue's description read as a grid, light and dark: its
 #                        cells in a table view with their runs, a link of a cell opened, a table
 #                        wider than the page scrolled sideways and a scroll down over one passed
@@ -592,7 +596,7 @@ issue-authors hidden-issues
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text code-block-paste issue-table issue-table-edit issue-references
+issue-completion issue-rich-text code-block-paste replaced-undo issue-table issue-table-edit issue-references
 patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
@@ -8510,6 +8514,67 @@ SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
 holds_text "$raw" "$(printf 'one\ntwo\none\ntwo\n```')" "the code block is not as expected"
+}
+
+# ---- an undo that goes when its text is replaced ----
+part_replaced_undo() {
+begin replaced-undo
+numbers_repo
+printf 'Add: \n' > "$tmp/home/.gitmessage"
+git config --global commit.template '~/.gitmessage'
+plan="$(git issue create -l todo -m 'First words' "Write the plan" | created)"
+sheep="$(git issue create -l todo -m 'Other words' "Count the sheep" | created)"
+open_repo
+# A template picked over a summary typed, the summary typed on and committed: the form starts from
+# git's template again, and the pick's undo has gone with the message it was of, as the typing has.
+# The editor of a description, which every issue shares, edited in one issue and opened in another:
+# ⌘Z there leaves its text as it is, and so it does in the comment field a comment emptied.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+is commit.summary Add:
+type commit.summary Mine
+click commit.templates
+pick commitTemplate:0
+is commit.summary Add:
+typeat commit.summary  new.txt
+is commit.summary Add: new.txt
+wait commit.submit
+click commit.submit
+expect commit.last Committed: Add: new.txt
+is commit.summary Add:
+menubardisabled menubar.edit.undo
+$(open_issue "$plan" "Write the plan")
+click issue.description.edit
+focused issue.description.field
+textafter issue.description.field words
+typeat issue.description.field  and more
+click issue.description.save
+gone issue.description.field
+expect issue.description First words and more
+$(open_issue "$sheep" "Count the sheep")
+click issue.description.edit
+focused issue.description.field
+textline issue.description.field 1 Other words
+key cmd+z
+textline issue.description.field 1 Other words
+menubardisabled menubar.edit.undo
+snapshot $out/replaced-undo-1-description
+click issue.description.cancel
+gone issue.description.field
+typeat issue.comment.field A comment
+wait issue.comment
+key cmd+return
+expect issue.comment:0.text A comment
+is issue.comment.field
+key cmd+z
+is issue.comment.field
+menubardisabled menubar.edit.undo
+snapshot $out/replaced-undo-2-comment
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s)" = "Add: new.txt"
+git issue show "$sheep" --raw | grep -qx 'Other words'
 }
 
 # ---- a table of an issue's text, read as a grid ----

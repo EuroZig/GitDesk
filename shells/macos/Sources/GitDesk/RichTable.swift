@@ -758,6 +758,17 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
         place()
     }
 
+    /// Takes from `undo` what it holds of the tables of the text: the commands of each grid and
+    /// what was typed in its cells, as the text is replaced with another.
+    func forgetUndo(in undo: UndoManager) {
+        for grid in grids {
+            undo.removeAllActions(withTarget: grid)
+            for cell in grid.cells.joined() {
+                if let storage = cell.textStorage { undo.removeAllActions(withTarget: storage) }
+            }
+        }
+    }
+
     /// The tables' views, as accessibility children of the text.
     var grids: [TableGrid] {
         tables().map(\.attachment.grid)

@@ -28,6 +28,9 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     private var held: [RichBlock]?
     /// What the field is for, over it while it is empty and its paragraph is body text.
     private let placeholder: NSTextField
+    /// The undo manager the last change was registered with, which keeps its undo while the text is
+    /// out of its window.
+    private weak var undo: UndoManager?
 
     /// Takes a command of the text view before it does, with whether Command is held, as
     /// `FormTextView.commands` does.
@@ -130,7 +133,9 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
 
     /// Shows the document the core holds, if the event includes every edit sent, where it changed
     /// since the last event and differs from the text's: a comment written empties the field, and
-    /// the echo of what was typed leaves the text and its caret as they are.
+    /// the echo of what was typed leaves the text and its caret as they are. The text replaced takes
+    /// its undo with it, of the text, its tables and their cells: what it undid was typed in another
+    /// document, as in the issue the editor showed before.
     func show(_ blocks: [RichBlock], current: Bool) {
         guard current else { return }
         defer {
@@ -139,6 +144,10 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         }
         guard blocks != held, blocks != self.blocks, let storage = text.textStorage else { return }
         if tables.focused != nil { text.window?.makeFirstResponder(text) }
+        if let undo = text.undoManager ?? undo {
+            tables.forgetUndo(in: undo)
+            undo.removeAllActions(withTarget: storage)
+        }
         storage.setAttributedString(RichText.attributed(blocks))
         RichText.normalize(storage)
         RichText.restyle(storage)
@@ -184,6 +193,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     /// After a change of the text or of a block: each paragraph made one block again and drawn as
     /// it, the typing given the block of its paragraph, the blocks sent, the bar shown as it is.
     private func changed() {
+        undo = text.undoManager ?? undo
         if let storage = text.textStorage, !text.hasMarkedText() {
             RichText.normalize(storage)
             RichText.restyle(storage)

@@ -1836,7 +1836,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Pull", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.Push", .request = t.PushRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.Answer", .request = t.Answer, .result = t.RemoteEnd, .progress = t.Progress },
-        .{ .name = .@"Git.GiveUp" },
+        .{ .name = .@"Git.GiveUp", .result = t.GivenUp },
         // ---- the shell's: the platform ----
         .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
         // The editors and the terminals installed (ADR 0207).

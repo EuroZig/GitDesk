@@ -409,7 +409,7 @@ pub fn perform(
         },
         // The world's git asks nothing: no command waits for an answer, and none is given up.
         .@"Git.Answer" => return world.fail("no command of git waits for an answer", .{}),
-        .@"Git.GiveUp" => {},
+        .@"Git.GiveUp" => return .{},
         else => @compileError(@tagName(effect) ++ " is no effect of the state, git's config or the platform"),
     }
 }

@@ -922,6 +922,13 @@ pub const RemoteEnd = struct {
     lfsFailed: ?LfsFailure = null,
 };
 
+/// How `Git.GiveUp` ended the command it gave up. `ended` is null where git waited, and was given
+/// up; else the command had gone through before, as its helper went while its question waited,
+/// and `ended` is how, as `Git.Answer` would have ended. A command that failed so fails the effect.
+pub const GivenUp = struct {
+    ended: ?RemoteEnd = null,
+};
+
 /// A step of Git LFS a clone that stores files with it takes once git made it.
 pub const LfsStep = enum {
     /// `git lfs install --local`: Git LFS's hooks and its filters in the clone.

@@ -1,7 +1,8 @@
 //! Journeys: git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). A command
 //! that talks to a remote ends its effect with what git or ssh asked, while git waits; the call
 //! asks the person in a dialog over its window, and hands the answer on with `Git.Answer`, or gives
-//! git up with `Git.GiveUp` after a cancel, and ends as a cancel does. A call that can't ask, a
+//! git up with `Git.GiveUp` after a cancel, and ends as a cancel does, or as the command did where
+//! it ended before, as its helper went while the dialog was open. A call that can't ask, a
 //! task's or one that stops, gives git up at once, and git gets no helper for it.
 
 const std = @import("std");
@@ -121,6 +122,53 @@ test "Cancel of git's question gives git up, and the fetch ends as a cancel does
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(null, (try j.topModel(.ChangesView)).notice);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
+}
+
+test "a fetch whose helper went while its dialog was open ends as fetched, cancelled or answered" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // The helper went, and git fetched without it: Cancel ends the fetch as fetched, the sync of
+    // the issues after it, with no error.
+    j.send(.@"remote.fetch", {});
+    try asks(j, .@"Op.Fetch", .@"Git.Fetch", passphrase);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try j.answer(.@"Op.Fetch", .{ .@"Git.GiveUp" = .{ .ended = .{} } });
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 1 }));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+
+    // The answer hands nothing to a helper that went, and ends as the fetch did.
+    j.send(.@"remote.fetch", {});
+    try asks(j, .@"Op.Fetch", .@"Git.Fetch", passphrase);
+    j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "touched" } } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.Fetch", .@"Git.Answer");
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 2 }));
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+}
+
+test "a fetch whose helper went and that failed before its dialog's Cancel fails with its error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try asks(j, .@"Op.Fetch", .@"Git.Fetch", passphrase);
+    j.send(.@"dialog.cancel", {});
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try j.failWith(
+        .@"Op.Fetch",
+        .{ .name = .@"Remote.Failed", .cause = "fatal: Could not read from remote repository." },
+        j.status(.{}),
+    );
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.Status" });
+    const failed = (try j.shown()).@"error".?;
+    try expectEqual(.@"Remote.Failed", failed.name);
+    try expect(std.mem.indexOf(u8, failed.cause, "fatal: Could not read from remote repository.") != null);
 }
 
 test "a fetch of a remote from its menu, and of all remotes, asks in the dialog as Fetch does" {
@@ -635,7 +683,7 @@ test "a window closed while git's question is open gives git up, and the window 
     try expect((try j.request(.@"Op.Fetch")).stopping);
     _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
     // The close asked for it: it is the call's second step.
-    j.resolveAt(id, j.rt.stepAt(id).?, .{ .result = .{ .@"Git.GiveUp" = {} } });
+    j.resolveAt(id, j.rt.stepAt(id).?, .{ .result = .{ .@"Git.GiveUp" = .{} } });
     try expectEqual(0, j.windows().len);
     try expectEqual(0, j.unresolved());
 }
@@ -647,7 +695,7 @@ test "a question of a command whose window closes while it runs is given up, and
     _ = try j.close();
     try asks(j, .@"Op.Fetch", .@"Git.Fetch", credentials);
     _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
-    j.resolve(try j.idOf(.@"Op.Fetch"), .{ .result = .{ .@"Git.GiveUp" = {} } });
+    j.resolve(try j.idOf(.@"Op.Fetch"), .{ .result = .{ .@"Git.GiveUp" = .{} } });
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp" });
     try expectEqual(0, j.windows().len);
     try expectEqual(0, j.unresolved());
@@ -674,7 +722,7 @@ test "a window whose start waits for a clone that asks closes, with what was rea
     j.sendIn(first, .@"window.close", {});
     j.sendIn(second, .@"dialog.cancel", {});
     const id = try j.idOf(.@"Op.CloneRepository");
-    j.resolveAt(id, j.rt.stepAt(id).?, .{ .result = .{ .@"Git.GiveUp" = {} } });
+    j.resolveAt(id, j.rt.stepAt(id).?, .{ .result = .{ .@"Git.GiveUp" = .{} } });
     if (j.rt.awaits(id)) try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/notes" }));
     for (j.windows()) |w| try expect(w.id != first);
 }
@@ -688,7 +736,7 @@ test "a quit while git's question is open gives git up, and the session ends" {
     try j.answer(.@"Op.SaveWindows", .{ .@"State.Windows" = {} });
     try expect((try j.request(.@"Op.Fetch")).stopping);
     _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
-    try j.answer(.@"Op.Fetch", .{ .@"Git.GiveUp" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.GiveUp" = .{} });
     try expect(j.ev == .finished);
     try j.expectSteps(&.{ .@"Git.Fetch", .@"State.Windows", .@"Git.GiveUp" });
 }

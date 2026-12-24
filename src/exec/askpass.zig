@@ -17,7 +17,8 @@
 //! git's second question of the same host, which it answers without ending an effect. A secret is
 //! overwritten once the helper has it. A helper that names no command waiting, or whose command
 //! stopped, is refused, and so is one whose command's helper waits already and stays. A helper
-//! that goes while its question waits takes the question with it, and the command asks again.
+//! that goes while its question waits takes the question with it, and the command asks again; an
+//! answer to the question that went, or its giving up, ends as the command does next.
 //!
 //! The answers to a username, a password and a passphrase that a fetch, a pull or a push went
 //! through with serve the next command of its call, the sync of the issues, which asks the same
@@ -218,10 +219,25 @@ pub const Asking = struct {
         return a.wait(command, job);
     }
 
-    /// Refuses the question the command of the call `id` waits on, and any after it, and waits until
-    /// its git ended. Nothing waits where the call has no command.
-    pub fn giveUp(a: *Asking, id: u64) void {
-        a.giveUpCommand(id, .drop);
+    /// Refuses the question the command of `job`'s call waits on, and any after it, and waits until
+    /// its git ended. Nothing waits where the call has no command. A command that ended before, as
+    /// its helper went while its question waited, ends the effect as it ended, as `answer` would,
+    /// and leaves the answers it carries.
+    pub fn giveUp(a: *Asking, job: *Job) !t.GivenUp {
+        const io = a.io;
+        {
+            a.mutex.lockUncancelable(io);
+            defer a.mutex.unlock(io);
+            if (a.of(job.id)) |command| if (command.stop == .asking) if (command.end) |end| {
+                a.forget(command);
+                // The cause is copied into the job's arena before the command goes.
+                const ended = end.of(job, false);
+                command.destroy();
+                return .{ .ended = try ended };
+            };
+        }
+        a.giveUpCommand(job.id, .drop);
+        return .{};
     }
 
     /// `giveUp`, which leaves the answers the call carries where `carried` says `.keep`.

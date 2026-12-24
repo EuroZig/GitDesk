@@ -109,6 +109,22 @@ fn expectNoneWaits(s: *Sandbox) !void {
     try expectEqual(0, asking.commands.items.len);
 }
 
+/// Gives up the command that asks, and expects it given up, not ended before.
+fn expectGivenUp(s: *Sandbox) !void {
+    try expectEqual(null, (try s.call(.@"Git.GiveUp", null, {})).ended);
+}
+
+/// Waits until the command that asks ended of itself, with no question waiting.
+fn waitForItsEnd(s: *Sandbox) !void {
+    const asking = s.executors.asking.?;
+    const io = s.io;
+    asking.mutex.lockUncancelable(io);
+    defer asking.mutex.unlock(io);
+    const limit: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
+    const deadline = limit.toDeadline(io);
+    while (asking.commands.items[0].end == null) try asking.changed.waitTimeout(io, &asking.mutex, deadline);
+}
+
 test "git asks for a username and a password once, and the clone ends with the answer" {
     var h: Http = undefined;
     try h.start();
@@ -187,11 +203,11 @@ test "a command given up ends its git, and the clone leaves nothing" {
     const s = h.s;
 
     _ = (try h.clone()).prompt.?.credentials;
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
     try expectNoneWaits(s);
     try expect(!try s.exists("clone"));
     // Given up again, nothing waits.
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
     h.stopServing();
     try expectEqual(0, h.remote.served);
 }
@@ -213,7 +229,7 @@ test "a sync of the issues asks as a fetch does, goes on with the answer, and en
 
     // Given up as it asks, its git ends, and nothing waits.
     _ = (try fetchAsked(s, .@"Git.SyncIssues", repo)).prompt.?.credentials;
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
     try expectNoneWaits(s);
 }
 
@@ -230,7 +246,7 @@ test "a sync of the issues that may ask tells its phases, the one it asks in too
     _ = (try s.runAsked(.@"Git.SyncIssues", asking)).prompt.?.credentials;
     try expectEqual(.fetching, asking.reported.items[0].phase);
     try expectEqual(1, asking.reported.items.len);
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
 
     // A sync that asks nothing tells each phase it goes through.
     try s.writeScript("helper", remotes.knowing_helper);
@@ -262,11 +278,11 @@ test "the answers a fetch went through with serve the sync of its call, and no o
     try expectEqual(null, s.executors.asking.?.carried);
     // The sync carries nothing on: the next command asks.
     _ = (try fetchAsked(s, .@"Git.SyncIssues", repo)).prompt.?.credentials;
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
 
     // A fetch given up after an answer carries nothing.
     _ = (try fetchAsked(s, .@"Git.Fetch", repo)).prompt.?.credentials;
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
     try expectEqual(null, s.executors.asking.?.carried);
     try expectNoneWaits(s);
 }
@@ -407,6 +423,36 @@ test "a helper killed while its question waits leaves the command asking, and a 
     try expectEqual(0, try startHelper(s, "0123456789abcdef0123456789abcdef", .notice));
 }
 
+test "a command whose helper went and that went through ends as it did, given up after its end" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    // git's first helper first starts one that asks a question of its own and waits until it is
+    // killed, then answers git's questions itself, asking nothing more.
+    const real = s.askpass.?;
+    try s.writeScript("helper", try s.arena().print(
+        \\if mkdir '{0s}/first' 2>/dev/null; then
+        \\  sh -c 'echo $$ > "$0/pid"; exec "$1" "Confirm user presence for key ED25519-SK SHA256:abc"' \
+        \\    '{0s}/first' '{1s}' >/dev/null &
+        \\  wait $!
+        \\fi
+        \\case "$1" in Username*) echo ada ;; *) echo secret ;; esac
+    , .{ s.root, real }));
+    s.askpass = try s.path("helper");
+    try s.restart();
+
+    _ = (try h.clone()).prompt.?.other;
+    const pid = try std.fmt.parseInt(std.posix.pid_t, std.mem.trimEnd(u8, try s.read("first/pid"), "\n"), 10);
+    try std.posix.kill(pid, .TERM);
+    try waitForItsEnd(s);
+    // The dialog of the question that went, cancelled, ends as the clone did: it went through.
+    const given_up = try s.call(.@"Git.GiveUp", null, {});
+    try expectEqual(null, given_up.ended.?.prompt);
+    try expectEqualStrings(h.sha, try s.revParse("clone", "HEAD"));
+    try expectNoneWaits(s);
+}
+
 /// A sandbox whose executors ask through the helper, with an `sshd` and a repository `work` whose
 /// remote is the server's `r.git`; ssh runs as the server says, by git's global config.
 fn startSsh(s: *Sandbox) !struct { server: SshServer, repo: []const u8 } {
@@ -451,6 +497,6 @@ test "ssh asks again for a passphrase that is wrong, and a fetch given up ends" 
     try expectEqualStrings(try server.namedKey(), first.prompt.?.passphrase.key);
     const wrong = try answer(s, try secret(s, "wrong"));
     try expectEqualStrings(try server.namedKey(), (try wrong.ended).prompt.?.passphrase.key);
-    try s.call(.@"Git.GiveUp", null, {});
+    try expectGivenUp(s);
     try expectNoneWaits(s);
 }

@@ -1287,7 +1287,7 @@ pub const Journey = struct {
 
     /// The newest call of `op` takes its steps to the end: `Git.Status` reads `snapshot`, an effect
     /// without a result ends, and the reads the window already holds, and a command's end with no
-    /// question of git's, are answered as `runToEnd` writes.
+    /// question of git's, and git given up as it waits, are answered as `runToEnd` writes.
     pub fn finishWith(j: *Journey, op: M.Operation, snapshot: t.Status) !void {
         try j.runToEnd(op, snapshot);
     }
@@ -1338,6 +1338,9 @@ pub const Journey = struct {
                     // A commit takes no file over 100 MiB.
                 else if (effect == .@"Git.LargeFiles")
                     .{ .@"Git.LargeFiles" = .{ .paths = &.{} } }
+                    // git is given up as it waits.
+                else if (effect == .@"Git.GiveUp")
+                    .{ .@"Git.GiveUp" = .{} }
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

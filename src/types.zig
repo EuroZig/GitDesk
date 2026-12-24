@@ -421,6 +421,7 @@ pub const WeekCount = effects.WeekCount;
 pub const CreateRepositoryRequest = effects.CreateRepositoryRequest;
 pub const CloneRequest = effects.CloneRequest;
 pub const RemoteEnd = effects.RemoteEnd;
+pub const GivenUp = effects.GivenUp;
 pub const LfsStep = effects.LfsStep;
 pub const LfsFailure = effects.LfsFailure;
 pub const PickEnd = effects.PickEnd;

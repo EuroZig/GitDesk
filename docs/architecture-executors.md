@@ -1080,7 +1080,9 @@ Why: [ADR 0042](adr/index.md#0042).
     command, or whose command is given up or ended, is refused, and so is one whose command's
     helper waits already and stays a second more. A helper that goes while its question waits,
     killed by git or ssh, takes its question with it: the command's next helper asks, and an
-    answer to the question that went hands nothing and ends as the command does next.
+    answer to the question that went hands nothing and ends as the command does next. Its
+    dialog stays open, as no effect runs to tell the app; given up once the command ended, it
+    ends as the command did (`Git.GiveUp`).
   - **A command that may ask runs on a task of its own**, kept by the id of its call; the effect
     that started it waits for it, and reports its progress as its own. It ends as the command
     ends: with its result, its failure, or `RemoteEnd.prompt`, the question the helper waits on,
@@ -1106,7 +1108,10 @@ Why: [ADR 0042](adr/index.md#0042).
     destroyed, and overwritten then. A host trusted is in ssh's known hosts already, and the
     answer to any other question serves once.
   - **`Git.GiveUp`** refuses the question the command waits on, and every one after it, and
-    waits until git ended; nothing waits where the call has no command. An answer cancelled
+    waits until git ended; nothing waits where the call has no command. A command that ended
+    before, as its helper went while its question waited, is not given up: the effect ends as the
+    command did, as `Git.Answer` would, with its end in `GivenUp.ended` or its failure, and the
+    answers it carries stay for the sync of the issues. An answer cancelled
     refuses as a give-up does, and kills git as a cancel of the remote effect does, and the
     effect ends as `Cancelled`. Destroyed, the executors give up every command, end its git and
     the helper with it, and remove the socket.

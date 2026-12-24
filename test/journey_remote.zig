@@ -335,7 +335,7 @@ test "a pull over changes whose question is cancelled, or that is cancelled, res
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{ .prompt = credentials } });
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .SignInDialog });
     j.send(.@"dialog.cancel", {});
-    try j.answer(.@"Op.StashAndPull", .{ .@"Git.GiveUp" = {} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.GiveUp" = .{} });
     const nothing_waits = j.status(.{
         .behind = 1,
         .pullRebases = true,

@@ -295,7 +295,7 @@ pub const Executors = struct {
                 return asking.answer(job, request);
             },
             // Nothing waits where git asks nothing.
-            .@"Git.GiveUp" => if (x.asking) |asking| asking.giveUp(job.id),
+            .@"Git.GiveUp" => return if (x.asking) |asking| asking.giveUp(job) else .{},
             else => {
                 if (comptime M.ResultOf(effect) == t.RemoteEnd) if (x.asking) |asking|
                     if (running.mayAsk(effect, request)) return x.runAsking(effect, asking, job, request);

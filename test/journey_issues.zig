@@ -2138,7 +2138,7 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
         .key = "/Users/ada/.ssh/id_ed25519",
     } } } });
     j.send(.@"dialog.cancel", {});
-    try j.answer(.@"Op.SyncIssues", .{ .@"Git.GiveUp" = {} });
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.GiveUp" = .{} });
     try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
     try j.expectSteps(&.{ .@"Git.SyncIssues", .@"Git.GiveUp", .@"Git.Issues" });
     try expectEqual(0, j.unresolved());

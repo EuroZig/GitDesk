@@ -614,6 +614,14 @@ fn succeeded(
     result: M.ResultOf(effect),
 ) M.Next(op) {
     const kept = call.kept;
+    // The command given up went through before, as its helper went while its question waited: the
+    // call goes on as after the answer, whatever the dialog was answered with. The sync of the
+    // issues behind a fetch, a pull or a push that couldn't ask failed already, with no failure
+    // of the call's (`ofSync`), and stays failed.
+    if (comptime effect == .@"Git.GiveUp") if (result.ended) |ended| if (kept.failure != null) {
+        kept.failure = null;
+        return succeeded(app, op, call, .@"Git.Answer", ended);
+    };
     const dropped = app.dropped(op, call.subject);
     // The saved state forgot the repository removed: so does the model (ADR 0138).
     if (comptime op == .@"Op.RemoveRepository" and effect == .@"State.Forget") {
@@ -784,7 +792,8 @@ fn questionOf(comptime op: M.Operation, call: Rt.StepCall(op), prompt: t.GitProm
 /// dialog holds it while it is still open. Cancelled, by the person, by the driver, or by the
 /// close of its window or a quit, git is given up, and the call ends as a cancel does: the status
 /// the command left is read where the call doesn't stop, and it fails with `Cancelled`, whose route
-/// is quiet.
+/// is quiet. A command that ended before, as its helper went while the dialog was open, ends the
+/// call as it ended, answered or cancelled (`Git.GiveUp`'s `ended`).
 fn questionEnded(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), how: M.Asked(op)) M.Next(op) {
     // It asked after a command that asked, and took no step since.
     Always.at(.question_asked_with_no_step_since, call.step == null);
@@ -1495,8 +1504,6 @@ fn stepFailed(
     // A command of a commit that fills the index failed: the index is set back before the status
     // is read. If that fails too, the call fails with the first error.
     const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
-    // Giving up a command that asked fails with the failure of its question, as setting back does.
-    const giving_up = effect == .@"Git.GiveUp" and kept.failure != null;
     // A restore after a command that failed fails too: the call ends with the command's error, and
     // its cause says both (ADR 0218).
     if (kept.restoring) if (kept.failure) |command_failed| {
@@ -1504,7 +1511,9 @@ fn stepFailed(
         kept.failure = .{ .name = command_failed.name, .cause = both };
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     };
-    if (!setting_back and !giving_up) kept.failure = .{
+    // A command given up that failed before, as its helper went while its question waited, fails
+    // the call with its own failure, as after the answer.
+    if (!setting_back) kept.failure = .{
         .name = err.name,
         .cause = keep(op, call, err.cause),
         .data = err.data,

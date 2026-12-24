@@ -115,8 +115,12 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
         if (effect == .@"Git.Answer") dropWaiting(world, call);
         return job.fail(.Cancelled, cause);
     }
-    // Giving up refuses the question and waits for git's end: it runs no git of its own.
-    if (comptime effect == .@"Git.GiveUp") return dropWaiting(world, call);
+    // Giving up refuses the question and waits for git's end: it runs no git of its own. The world's
+    // helpers stay while their question waits: git is given up.
+    if (comptime effect == .@"Git.GiveUp") {
+        dropWaiting(world, call);
+        return .{};
+    }
     changing(world, effect, call, job.request.subject);
     if (try lasting(world, a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") commands.unread(world, request.worktree);

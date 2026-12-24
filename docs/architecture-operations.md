@@ -176,6 +176,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   empty, as ssh asks three times. Cancel (`.cancel`), the driver's cancel, the close of the
   window and a quit hand `step` `Cancelled`: it asks for `Git.GiveUp`, then reads the status as
   after any cancel, unless the call stops, and ends with `Cancelled` by its quiet route. A
+  command that ended before, its helper gone while the dialog was open, ends the call as it
+  ended, answered or cancelled: `Git.GiveUp` ends with the command's end (`GivenUp.ended`), and
+  the call goes on as after the answer, or with its failure, and fails with it. A
   failure of the answer is the command's, worded as it (`Remote.Failed`, "Pushing main to the
   remote origin failed. Git said: …"). While a call asks, its entry in `running` names the
   dialog (`asking`), says "Waiting for your answer…", and has no progress; the remote's button

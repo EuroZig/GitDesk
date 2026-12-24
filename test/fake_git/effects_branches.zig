@@ -357,12 +357,8 @@ pub fn perform(
                     (try world.reach(a, &.{ tip, ours })).count() - (try world.reach(a, &.{ours})).count()
                 else
                     1;
-                const summary = try a.print("Merge branch '{s}'{s}", .{ request.branch, try into(a, repo) });
-                // The executor names the branch by its full ref where a tag has its name.
-                const label = if (refIn(repo.git.tags.items, request.branch) != null)
-                    try a.print("refs/heads/{s}", .{request.branch})
-                else
-                    request.branch;
+                const label = try repo_file.nameForGit(a, repo.git, .heads, request.branch);
+                const summary = try a.print("Merge branch '{s}'{s}", .{ label, try into(a, repo) });
                 // A release and a hotfix are merged with a merge commit always.
                 const no_ff = request.tag != null or lacked != 1;
                 try world.mergeIn(a, repo, tip, label, false, no_ff, summary, "");
@@ -384,12 +380,8 @@ pub fn perform(
                 const done = if (tipOf(repo)) |ours| try world.isAncestor(a, tagged, ours) else false;
                 if (!done) {
                     if (repo.operation == .revert) try world.noneConflicted(repo) else try world.atRestFor(repo);
-                    const summary = try a.print("Merge tag '{s}'{s}", .{ tag.name, try into(a, repo) });
-                    // The executor names the tag by its full ref where a branch has its name.
-                    const label = if (refIn(repo.git.branches.items, tag.name) != null)
-                        try a.print("refs/tags/{s}", .{tag.name})
-                    else
-                        tag.name;
+                    const label = try repo_file.nameForGit(a, repo.git, .tags, tag.name);
+                    const summary = try a.print("Merge tag '{s}'{s}", .{ label, try into(a, repo) });
                     const body = std.mem.trim(u8, tag.message, "\n");
                     try world.mergeIn(a, repo, tagged, label, false, true, summary, body);
                 }

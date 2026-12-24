@@ -942,16 +942,17 @@ pub const Run = struct {
         _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", branch });
     }
 
-    /// The name git reads as the ref `refs/<kind>/<name>`, which a merge's message names: the name
-    /// alone, or the full name where a ref of the other kind has the name, which git would take
-    /// first or find ambiguous.
+    /// The name git reads as the ref `refs/<kind>/<name>`, which a merge's message and markers name
+    /// as given: the name alone where git reads it as that ref, or else the full ref. git reads a
+    /// name as a file of the git folder first, as `ORIG_HEAD`, then as `refs/<name>`, as the stash,
+    /// then as a tag and then as a branch, and finds one of both kinds ambiguous.
     pub fn refName(r: *Run, kind: RefKind, name: []const u8) Error![]const u8 {
-        const other: RefKind = switch (kind) {
-            .heads => .tags,
-            .tags => .heads,
-        };
-        if (!try r.hasRef(try r.arena.print("refs/{t}/{s}", .{ other, name }))) return name;
-        return r.arena.print("refs/{t}/{s}", .{ kind, name });
+        const full = try r.arena.print("refs/{t}/{s}", .{ kind, name });
+        // A name that looks like an option is read as one, and names no ref.
+        if (std.mem.startsWith(u8, name, "-")) return full;
+        const read = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "--symbolic-full-name", name });
+        const as = std.mem.trimEnd(u8, read.stdout, "\r\n");
+        return if (read.code == 0 and std.mem.eql(u8, as, full)) name else full;
     }
 
     /// Whether the repository has the ref `ref`, a full one, as `refs/heads/main`.

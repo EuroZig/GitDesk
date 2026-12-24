@@ -176,7 +176,8 @@ Why: [ADR 0042](adr/index.md#0042).
     `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
     `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the newest commit several
     commits descend from, `Run.mergeBase`; a git that can't be started, `Run.notFound`; the name
-    git reads as a branch or a tag where a ref of the other kind has its name, `Run.refName`;
+    git reads as a branch or a tag, the full ref where git reads the name alone as another ref,
+    `Run.refName`;
     texts sorted by their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host
     and its port, `git.urlOf`), the words of a disk's error and a path without its links
     (`disk.realPath`), the saved state, a patch read into the machine's types, the entries of

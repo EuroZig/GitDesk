@@ -3231,6 +3231,19 @@ pub fn refIn(list: []const Ref, name: []const u8) ?[]const u8 {
     return null;
 }
 
+/// The name the executor gives git for the branch or the tag `name` of `git`, which a merge names
+/// in its message and its markers: the name alone where git reads it as that ref, the full ref
+/// where git would read it as the stash, `refs/stash`, or as a ref of the other kind.
+pub fn nameForGit(a: Allocator, git: *const GitDir, kind: enum { heads, tags }, name: []const u8) ![]const u8 {
+    const other = switch (kind) {
+        .heads => git.tags.items,
+        .tags => git.branches.items,
+    };
+    const stash = eql(name, "stash") and git.stashes.items.len != 0;
+    if (!stash and refIn(other, name) == null) return name;
+    return std.fmt.allocPrint(a, "refs/{t}/{s}", .{ kind, name });
+}
+
 /// `name` as `list` keeps it, if it has it.
 pub fn refName(list: []const Ref, name: []const u8) ?[]const u8 {
     for (list) |ref| if (eql(ref.name, name)) return ref.name;

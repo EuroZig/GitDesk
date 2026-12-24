@@ -77,12 +77,8 @@ pub fn perform(
             };
             const theirs = refIn(repo.git.branches.items, request.branch) orelse
                 return world.fail("there is no branch named {s}", .{request.branch});
-            const summary = try a.print("Merge branch '{s}'{s}", .{ request.branch, try into(a, repo) });
-            // The executor names the branch by its full ref where a tag has its name.
-            const label = if (refIn(repo.git.tags.items, request.branch) != null)
-                try a.print("refs/heads/{s}", .{request.branch})
-            else
-                request.branch;
+            const label = try repo_file.nameForGit(a, repo.git, .heads, request.branch);
+            const summary = try a.print("Merge branch '{s}'{s}", .{ label, try into(a, repo) });
             try world.mergeIn(a, repo, theirs, label, request.strategy == .squash, false, summary, "");
         },
         .@"Git.Rebase" => {

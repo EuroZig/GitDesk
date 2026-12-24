@@ -2972,6 +2972,36 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
 }
 
+test "a branch named stash beside a stash is compared, merged and rebased onto as the branch" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "stash" });
+    try commitOn(s, "work", "stash", "b.txt", "b\n", "Add b on stash");
+    try s.commitFile("work", "c.txt", "c\n", "Add c on main");
+    // A stash, which git reads as `refs/stash` before the branch `refs/heads/stash`.
+    try s.write("work/a.txt", "stashed\n");
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    const branch = try s.revParse("work", "refs/heads/stash");
+
+    const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "stash" });
+    try expectEqual(1, compared.behind.len);
+    try expectEqualStrings(branch, compared.behind[0].sha);
+
+    // git names the branch in the message as it was given, by its full ref.
+    try s.call(.@"Git.Merge", repo, .{ .branch = "stash", .strategy = .merge });
+    const merged = try s.status(repo);
+    try expectEqualStrings("Merge branch 'refs/heads/stash'", merged.commits[0].summary);
+    try expectEqualStrings(branch, try s.revParse("work", "HEAD^2"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+
+    // A branch rebased onto it gets the commit of the branch, not of the stash.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "other", "HEAD^1" });
+    try s.call(.@"Git.Rebase", repo, .{ .branch = "stash" });
+    try expectEqualStrings(branch, try s.revParse("work", "HEAD^"));
+}
+
 test "a squash merge makes one commit of the changes of a branch, none when they are in, and may leave conflicts" {
     const s = try Sandbox.create();
     defer s.destroy();

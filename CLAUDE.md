@@ -182,13 +182,17 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
 
 ## Rules
 
-- **Work on `main`.** It is the only branch that lasts. Two steps that touch different parts
-  may each be built on a short-lived branch in a worktree of its own, and each is landed with
-  one call, one at a time: `tools/land.sh <worktree> <issue>…` rebases the branch onto `main`,
-  runs `zig fmt --check` on what it changed and the fast tests in a slot where the rebase moved
-  it (`-n` skips them, for a branch whose checks ran on this `main`), fast-forwards `main`,
-  deletes the worktree and the branch, and closes each issue with its commit and its workflow
-  state cleared. It stops at the first stage that fails and says which. It never pushes.
+- **Work on `main`.** It is the only branch that lasts. Steps that touch different parts may
+  each be built on a short-lived branch in a worktree of its own, and those that are ready are
+  landed with one call: `tools/land.sh <worktree> <issue>… -- <worktree> <issue>…` takes the
+  worktrees in order, rebases the first branch onto `main` and each next onto the one before
+  it, runs `zig fmt --check` on what each changed and the fast tests once in a slot, from the
+  last worktree, where a rebase moved a branch (`-n` skips them, for branches whose checks ran
+  on this `main`), fast-forwards `main` to the last, deletes the worktrees and the branches,
+  and closes each issue with its own step's commit and its workflow state cleared. It stops at
+  the first stage that fails and says which: where a rebase, the format or the tests fail,
+  every branch is back where it was, and steps whose tests fail together are landed one at a
+  time to find which. It never pushes.
 - **What can be built side by side may be started unasked.** Where the main session judges
   sub-agents worth it, it starts the issues of the milestone that nothing blocks, that wait
   for no decision and that touch different parts, each in a worktree of its own, and names
@@ -256,9 +260,9 @@ A finding is sorted before anything is put to the user, into one of three:
   helps: steps that can be built side by side, or one whose work would crowd the main
   session's context. Then it hands the step to the sub-agent `gitdesk-step`
   (`.claude/agents/gitdesk-step.md`), with the ADR or the issue as its brief, checks its diff,
-  and lands a worktree's branch with
-  `tools/land.sh`, which runs `zig fmt --check` on what it changed and the fast tests after a
-  rebase onto a `main` that moved.
+  and lands the worktrees' branches that are ready with one call of `tools/land.sh`, a group
+  for each worktree, which runs `zig fmt --check` on what each changed and the fast tests once
+  where a rebase moved a branch.
 - `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names
   the model by its id, and the Agent call passes no `model`, which would replace it. For a
   step with the label `sonnet` the call passes `model: "sonnet"`, and its brief says so. Such

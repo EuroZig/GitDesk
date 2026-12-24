@@ -136,8 +136,8 @@ for ((g = 0; g < count; g++)); do
     for ((e = 0; e < g; e++)); do
         if git -C "$main_checkout" merge-base --is-ancestor "${befores[e]}" "${befores[g]}"; then
             [ "$base" = "$main_before" ] || git -C "$main_checkout" merge-base --is-ancestor "$base" "${befores[e]}" ||
-                fail 1 "${branches[g]} holds ${branches[e]} and an earlier branch ${branches[e]} does not hold; \
-it can't be stacked"
+                fail 1 "${branches[g]} holds ${branches[e]} and a branch before it that ${branches[e]} does not \
+hold; it can't be stacked"
             base=${befores[e]}
         else
             shared=$(git -C "$main_checkout" merge-base "${befores[e]}" "${befores[g]}")

@@ -6,8 +6,11 @@
 //! names, sends the number `GITDESK_ASKPASS_NUMBER` holds, which the executor made for that
 //! command, and the question, and waits. It writes the answer it is handed and a line end to its
 //! output and exits with 0; where the executor refuses, by closing the connection with nothing
-//! handed, or is gone, it exits with 1, and git or ssh gives up the question. It reads nothing
-//! else of its process, keeps nothing, and overwrites the answer once it is written.
+//! handed, or is gone, it exits with 1, and git or ssh gives up the question. A notice of ssh's,
+//! which `SSH_ASKPASS_PROMPT=none` marks, such as "Confirm user presence" for a key that waits for
+//! a touch, is no question: ssh reads no answer and kills the helper once it is done, and the helper
+//! asks nothing and exits with 0. It reads nothing else of its process, keeps nothing, and
+//! overwrites the answer once it is written.
 //!
 //! The executors import this file as the module `gitdesk_askpass` for what the two say to each
 //! other (`src/exec/askpass.zig`).
@@ -19,6 +22,8 @@ const Io = std.Io;
 pub const socket_variable = "GITDESK_ASKPASS_SOCKET";
 /// The variable that holds the number the executor made for the command.
 pub const number_variable = "GITDESK_ASKPASS_NUMBER";
+/// The variable of ssh's that says `none` for a notice, which reads no answer.
+pub const notice_variable = "SSH_ASKPASS_PROMPT";
 /// The byte an answer starts with. A refusal hands nothing.
 pub const answered = '=';
 /// The most bytes a number may have, and a question.
@@ -43,6 +48,7 @@ pub fn main(init: std.process.Init) u8 {
 
 fn ask(init: std.process.Init) !u8 {
     const io = init.io;
+    if (std.mem.eql(u8, init.environ_map.get(notice_variable) orelse "", "none")) return 0;
     const socket = init.environ_map.get(socket_variable) orelse return 1;
     const number = init.environ_map.get(number_variable) orelse return 1;
     const args = try init.minimal.args.toSlice(init.arena.allocator());

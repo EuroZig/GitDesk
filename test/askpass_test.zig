@@ -300,13 +300,17 @@ test "an answer with no command that waits fails, and git asks nothing for a cal
     try expectSays(cause, "terminal prompts disabled");
 }
 
+/// What a helper started by hand is to ssh: a question, or a notice, which reads no answer.
+const Asked = enum { question, notice };
+
 /// Starts the helper as git would, with `number` and the socket of the executors, and returns its
 /// exit code.
-fn startHelper(s: *Sandbox, number: []const u8) !u8 {
+fn startHelper(s: *Sandbox, number: []const u8, asked: Asked) !u8 {
     var env: std.process.Environ.Map = .init(s.gpa);
     defer env.deinit();
     try env.put("GITDESK_ASKPASS_SOCKET", s.executors.asking.?.socket_path);
     try env.put("GITDESK_ASKPASS_NUMBER", number);
+    if (asked == .notice) try env.put(protocol.notice_variable, "none");
     var child = try std.process.spawn(s.io, .{
         .exe = .{ .path = Io.Dir.cwd() },
         .argv = &.{ s.askpass.?, "Username for 'https://example.com': " },
@@ -329,15 +333,51 @@ test "the socket refuses a helper of no command, and one whose command asks alre
     const s = h.s;
     const stranger = "0123456789abcdef0123456789abcdef";
 
-    try expectEqual(1, try startHelper(s, stranger));
+    try expectEqual(1, try startHelper(s, stranger, .question));
     _ = (try h.clone()).prompt.?.credentials;
     const number = try s.arena().dupe(u8, &s.executors.asking.?.commands.items[0].number);
-    try expectEqual(1, try startHelper(s, stranger));
-    try expectEqual(1, try startHelper(s, number));
+    try expectEqual(1, try startHelper(s, stranger, .question));
+    try expectEqual(1, try startHelper(s, number, .question));
     // The question the clone asked still waits, and is answered.
     const answered = try answer(s, try credentials(s, "ada", "secret"));
     try expectEqual(null, (try answered.ended).prompt);
     try expect(try s.exists("clone/a.txt"));
+}
+
+test "a helper killed while its question waits leaves the command asking, and a notice of ssh asks nothing" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    // git's first helper first starts one that asks a question of its own and waits until it is
+    // killed, as ssh starts one for a key that waits for a touch, then asks git's question.
+    const real = s.askpass.?;
+    try s.writeScript("helper", try s.arena().print(
+        \\if mkdir '{0s}/first' 2>/dev/null; then
+        \\  sh -c 'echo $$ > "$0/pid"; exec "$1" "Confirm user presence for key ED25519-SK SHA256:abc"' \
+        \\    '{0s}/first' '{1s}' >/dev/null &
+        \\  wait $!
+        \\fi
+        \\exec '{1s}' "$@"
+    , .{ s.root, real }));
+    s.askpass = try s.path("helper");
+    try s.restart();
+
+    const touch = (try h.clone()).prompt.?.other;
+    try expectSays(touch.text, "Confirm user presence");
+    const pid = try std.fmt.parseInt(std.posix.pid_t, std.mem.trimEnd(u8, try s.read("first/pid"), "\n"), 10);
+    try std.posix.kill(pid, .TERM);
+    // The dialog of the question that went, answered, hands git nothing, and ends with git's question.
+    const stale = try answer(s, try secret(s, "touched"));
+    const asked = (try stale.ended).prompt.?.credentials;
+    try expectEqualStrings(try h.host(), asked.host);
+    const answered = try answer(s, try credentials(s, "ada", "secret"));
+    try expectEqual(null, (try answered.ended).prompt);
+    try expectEqualStrings(h.sha, try s.revParse("clone", "HEAD"));
+    try expectNoneWaits(s);
+
+    // A notice asks nothing: its helper exits at once, where a question of no command is refused.
+    try expectEqual(0, try startHelper(s, "0123456789abcdef0123456789abcdef", .notice));
 }
 
 /// A sandbox whose executors ask through the helper, with an `sshd` and a repository `work` whose

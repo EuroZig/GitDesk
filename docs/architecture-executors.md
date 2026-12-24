@@ -1057,11 +1057,16 @@ Why: [ADR 0042](adr/index.md#0042).
     environment, `GITDESK_ASKPASS_SOCKET`, the path of the executors' socket, and
     `GITDESK_ASKPASS_NUMBER`, a number of 128 random bits made for the command, sends the number
     and the question, and writes the answer it is handed to its output, or exits with 1 where
-    it is refused. It reads nothing else and keeps nothing.
+    it is refused. A notice of ssh's, which `SSH_ASKPASS_PROMPT=none` marks, such as "Confirm
+    user presence" for a key that waits for a touch, reads no answer: the helper asks nothing and
+    exits with 0. It reads nothing else and keeps nothing.
   - **The socket** is a Unix socket the executors listen on from their start, in the temporary
     folder of the settings (`tempDir`), else in the folder of the app's state; a platform or a
     folder where none can be made leaves git asking nothing. A helper whose number names no
-    command, or whose command is given up, ended or asks already, is refused.
+    command, or whose command is given up or ended, is refused, and so is one whose command's
+    helper waits already and stays a second more. A helper that goes while its question waits,
+    killed by git or ssh, takes its question with it: the command's next helper asks, and an
+    answer to the question that went hands nothing and ends as the command does next.
   - **A command that may ask runs on a task of its own**, kept by the id of its call; the effect
     that started it waits for it, and reports its progress as its own. It ends as the command
     ends: with its result, its failure, or `RemoteEnd.prompt`, the question the helper waits on,

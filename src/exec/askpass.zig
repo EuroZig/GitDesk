@@ -15,8 +15,9 @@
 //! git asks for a username and then for a password, in two questions: the first ends the effect
 //! with `credentials`, the answer hands git the username, and the command keeps the password for
 //! git's second question of the same host, which it answers without ending an effect. A secret is
-//! overwritten once the helper has it. A helper that names no command waiting, or connects while
-//! its command asks nothing, is refused.
+//! overwritten once the helper has it. A helper that names no command waiting, or whose command
+//! stopped, is refused, and so is one whose command's helper waits already and stays. A helper
+//! that goes while its question waits takes the question with it, and the command asks again.
 //!
 //! The answers to a username, a password and a passphrase that a fetch, a pull or a push went
 //! through with serve the next command of its call, the sync of the issues, which asks the same
@@ -271,11 +272,11 @@ pub const Asking = struct {
     }
 
     /// Reads what a helper asks, and hands it to its command; a helper no command waits for is
-    /// refused.
+    /// refused. The stream is this task's to close: a question that waits is read on until the
+    /// helper goes, or its command ends the stream with the answer or a refusal.
     fn serve(a: *Asking, stream: Io.net.Stream) Io.Cancelable!void {
         const io = a.io;
-        var kept = false;
-        defer if (!kept) stream.close(io);
+        defer stream.close(io);
         const buffer = a.gpa.alloc(u8, protocol.max_number + protocol.max_question + 2) catch return;
         defer a.gpa.free(buffer);
         var reader = stream.reader(io, buffer);
@@ -285,16 +286,40 @@ pub const Asking = struct {
         const number = number_buffer[0..number_read.len];
         @memcpy(number, number_read);
         const question = (reader.interface.takeDelimiter(0) catch return) orelse "";
+        if (!try a.take(stream, number, question)) return;
 
+        // The helper sends nothing more: the stream ends where it goes, or where its command ends it.
+        _ = reader.interface.discardRemaining() catch {};
+        if (reader.err) |e| if (e == error.Canceled) return error.Canceled;
         a.mutex.lockUncancelable(io);
         defer a.mutex.unlock(io);
         const command = a.byNumber(number) orelse return;
-        if (command.end != null or command.stop != .asking or command.pending != null) return;
+        if (command.pending) |pending| if (pending.stream.socket.handle == stream.socket.handle) command.went();
+    }
+
+    /// Hands `question` of the helper on `stream` to the command `number` names, or answers it from
+    /// what the command keeps; false where the helper is answered or refused. A helper of a command
+    /// whose helper waits already waits a moment for that one to go, as ssh starts its next helper
+    /// once it killed the one before, and is refused where it stays.
+    fn take(a: *Asking, stream: Io.net.Stream, number: []const u8, question: []const u8) Io.Cancelable!bool {
+        const io = a.io;
+        a.mutex.lockUncancelable(io);
+        defer a.mutex.unlock(io);
+        const deadline = going.toDeadline(io);
+        const command = while (true) {
+            const command = a.byNumber(number) orelse return false;
+            if (command.end != null or command.stop != .asking) return false;
+            if (command.pending == null) break command;
+            a.changed.waitTimeout(io, &a.mutex, deadline) catch |e| switch (e) {
+                error.Timeout => return false,
+                error.Canceled => return error.Canceled,
+            };
+        };
         // A question the call's command before it went through with.
         if (command.inherited.find(question)) |text| {
             command.given.put(a.gpa, question, text) catch {};
             reply(io, stream, text);
-            return;
+            return false;
         }
         // git's second question, for the password of the username it was handed.
         if (command.kept) |password| if (readQuestion(question).password) |asked| {
@@ -302,12 +327,15 @@ pub const Asking = struct {
                 command.given.put(a.gpa, question, password.text) catch {};
                 reply(io, stream, password.text);
                 command.forgetPassword();
-                return;
+                return false;
             }
         };
-        command.asks(stream, question, &kept);
+        return command.asks(stream, question);
     }
 };
+
+/// How long a helper of a command whose helper waits already waits for that one to go.
+const going: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(1), .clock = .awake } };
 
 /// A command that may ask, on a task of its own, and what the jobs that wait for it share with it.
 pub const Command = struct {
@@ -394,10 +422,8 @@ pub const Command = struct {
         command.forgetPassword();
         command.inherited.forget(command.asking.gpa);
         command.given.forget(command.asking.gpa);
-        if (command.pending) |pending| {
-            pending.stream.close(command.asking.io);
-            command.asking.gpa.free(pending.question);
-        }
+        // Its end refused the helper that waited; the task that serves the helper closes its stream.
+        if (command.pending) |pending| command.asking.gpa.free(pending.question);
         command.arena_state.deinit();
         command.asking.gpa.destroy(command);
     }
@@ -460,17 +486,28 @@ pub const Command = struct {
     /// The helper that waits is refused: it exits with 1. Under `mutex`.
     fn refuse(command: *Command) void {
         const pending = command.pending orelse return;
-        pending.stream.close(command.asking.io);
+        endStream(command.asking.io, pending.stream);
         command.asking.gpa.free(pending.question);
         command.pending = null;
     }
 
-    /// The helper on `stream` waits on `question`. Under `mutex`.
-    fn asks(command: *Command, stream: Io.net.Stream, question: []const u8, kept: *bool) void {
+    /// The helper on `stream` waits on `question`; false where the question can't be kept, and the
+    /// helper is refused. Under `mutex`.
+    fn asks(command: *Command, stream: Io.net.Stream, question: []const u8) bool {
         const a = command.asking;
-        const copy = a.gpa.dupe(u8, question) catch return;
+        const copy = a.gpa.dupe(u8, question) catch return false;
         command.pending = .{ .stream = stream, .question = copy };
-        kept.* = true;
+        a.changed.broadcast(a.io);
+        return true;
+    }
+
+    /// The helper that waited went, as ssh kills the one it starts for a notice once it is done:
+    /// its question goes, the next helper of the command asks, and an answer to it hands nothing
+    /// and ends as the command does next. Under `mutex`.
+    fn went(command: *Command) void {
+        const a = command.asking;
+        a.gpa.free(command.pending.?.question);
+        command.pending = null;
         a.changed.broadcast(a.io);
     }
 
@@ -497,7 +534,7 @@ pub const Command = struct {
         if (asked.username != null or asked.password != null or asked.passphrase != null)
             command.given.put(a.gpa, pending.question, text) catch {};
         reply(a.io, pending.stream, text);
-        pending.stream.close(a.io);
+        endStream(a.io, pending.stream);
         a.gpa.free(pending.question);
         command.pending = null;
     }
@@ -615,8 +652,17 @@ pub const End = union(enum) {
     }
 };
 
-/// Writes `text` to the helper on `stream` as its answer; the helper takes it once the stream is
-/// closed. `text` is as long as the helper reads, or shorter (`fits`).
+/// Ends the stream of a helper whose question waited, which the task that serves it closes: the
+/// helper reads what was written to it, and the end. Shielded from a cancel, which would leave the
+/// helper waiting.
+fn endStream(io: Io, stream: Io.net.Stream) void {
+    const was = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(was);
+    stream.shutdown(io, .both) catch {};
+}
+
+/// Writes `text` to the helper on `stream` as its answer; the helper takes it once the stream
+/// ends. `text` is as long as the helper reads, or shorter (`fits`).
 fn reply(io: Io, stream: Io.net.Stream, text: []const u8) void {
     std.debug.assert(text.len <= protocol.max_answer);
     var buffer: [1024]u8 = undefined;

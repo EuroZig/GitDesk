@@ -961,7 +961,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   issues (`tools/land.sh`), with the test of what it lands and of the commits it closes them with
   (`tools/land.test.sh`), the script that deletes the rented servers nothing has
   used for two hours (`tools/cloud-watch.sh`), the script that runs a suite in a slot and logs
-  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the runner of the smoke
+  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), keeping what a run that
+  failed printed beside it in `runs/`, with its test (`tools/slot.test.sh`), the runner of the smoke
   test in the session of a second user (`tools/smoke-runner.sh`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a
   rented server, and a remote over HTTP that asks for a password (`tools/http_remote.zig`),

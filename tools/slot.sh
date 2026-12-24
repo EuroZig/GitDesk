@@ -18,9 +18,15 @@
 # the script waits for lockf in the background, where a signal reaches its trap while the
 # command runs. It then ends with 130, 143 or 129.
 #
+# The command writes its output and its errors to files, and the script passes each on where it
+# would have gone, a fifth of a second behind, and into the run's file in `runs/` beside the log.
+# The file of a run that ends with 0, or gets no slot, is removed; the newest GITDESK_SLOT_RUNS
+# files of the others are kept (200).
+#
 # Each run appends a line to GITDESK_SLOT_LOG (slots.tsv beside the slots), with tabs between:
 # when it was asked for (UTC), the kind, the seconds it waited for a slot, the seconds it ran
-# ("-" where it got none), its status, the directory it ran in, and the command.
+# ("-" where it got none), its status, the directory it ran in, the command, and the run's file
+# that is kept ("-" where none is).
 set -eu
 
 usage() {
@@ -35,9 +41,11 @@ case $kind in test | smoke) ;; *) usage ;; esac
 
 slots=${GITDESK_SLOTS:-$HOME/Library/Caches/GitDesk/slots}
 wait=${GITDESK_SLOT_WAIT:-3600}
+keep=${GITDESK_SLOT_RUNS:-200}
 busy=75 # what lockf answers where the lock is not its within the time
 log=${GITDESK_SLOT_LOG:-$(dirname "$slots")/slots.tsv}
-mkdir -p "$slots" "$(dirname "$log")"
+runs=$(dirname "$log")/runs
+mkdir -p "$slots" "$runs"
 
 # The command writes the time it got its slot here, and its process, first thing: what is in
 # it when the command ends parts the wait from the run, tells the command's own 75 from a slot
@@ -46,21 +54,36 @@ asked=$(date +%s)
 command="$*"
 taken=$(mktemp "${TMPDIR:-/tmp}/slot.XXXXXX")
 export GITDESK_SLOT_TAKEN="$taken"
-locker= # the lockf that waits for a slot or holds one
+out=$(mktemp "${TMPDIR:-/tmp}/slot-out.XXXXXX") # the command's standard output
+err=$(mktemp "${TMPDIR:-/tmp}/slot-err.XXXXXX") # and its standard error
+run=$runs/$(date -u -r "$asked" +%Y%m%dT%H%M%SZ)-$kind-$$.log
+locker=   # the lockf that waits for a slot or holds one
+follower= # the process that passes the command's output on
 
 finish() {
+    trap '' INT TERM HUP
     ended=$(date +%s)
     got=$(cut -d ' ' -f 1 "$taken" 2>/dev/null || true)
     rm -f "$taken"
+    [ -z "$follower" ] || wait "$follower" 2>/dev/null || true
+    rm -f "$out" "$err"
+    kept=-
     if [ -n "$got" ]; then
         waited=$((got - asked))
         ran=$((ended - got))
+        if [ "$1" -ne 0 ]; then
+            : >>"$run"
+            kept=$run
+        fi
     else
         waited=$((ended - asked))
         ran=-
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u -r "$asked" +%Y-%m-%dT%H:%M:%SZ)" "$kind" \
-        "$waited" "$ran" "$1" "$PWD" "$command" >>"$log" || true
+    [ "$kept" != - ] || rm -f "$run"
+    # shellcheck disable=SC2012 # the files are named by the script, with no newline
+    ls -1t "$runs" | tail -n +$((keep + 1)) | while IFS= read -r old; do rm -f "$runs/$old"; done
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u -r "$asked" +%Y-%m-%dT%H:%M:%SZ)" "$kind" \
+        "$waited" "$ran" "$1" "$PWD" "$command" "$kept" >>"$log" || true
     exit "$1"
 }
 
@@ -79,12 +102,46 @@ trap 'stop 130' INT
 trap 'stop 143' TERM
 trap 'stop 129' HUP
 
+# Copies what the file `$1` holds past its first `$2` bytes to the run's file and then to the
+# standard output, where a reader that has gone takes nothing from the run's file, and sets
+# `sent` to the bytes copied so far.
+pass() {
+    sent=$(($(wc -c <"$1")))
+    [ "$sent" -gt "$2" ] || return 0
+    : >>"$run"
+    held=$(($(wc -c <"$run")))
+    tail -c +$(($2 + 1)) "$1" | head -c $((sent - $2)) >>"$run"
+    tail -c +$((held + 1)) "$run" 2>/dev/null || :
+}
+
+# Passes on what the command writes, a fifth of a second at a time, until `taken` is removed
+# once the command has ended, or the script is gone: then once more, and ends. It holds the
+# files the command writes and not a pipe, so that what the command leaves running keeps
+# nothing of this script's open. A signal leaves it to the script, which ends it.
+follow() {
+    trap '' INT TERM HUP
+    sent_out=0 sent_err=0
+    while :; do
+        last=1
+        [ ! -e "$taken" ] || ! kill -0 $$ 2>/dev/null || last=
+        pass "$out" "$sent_out"
+        sent_out=$sent
+        pass "$err" "$sent_err" >&2
+        sent_err=$sent
+        [ -z "$last" ] || return 0
+        sleep 0.2
+    done
+}
+follow &
+follower=$!
+
 # Runs the script `$3` with the command's arguments under the lock of the file `$2`, waiting
 # `$1` seconds at most for it, and sets `status` to how it ended.
 locked() {
     limit=$1 file=$2 script=$3
     shift 3
-    lockf -k -s -t "$limit" "$file" sh -c "echo \"\$(date +%s) \$\$\" >\"\$GITDESK_SLOT_TAKEN\"; $script" sh "$@" &
+    lockf -k -s -t "$limit" "$file" sh -c "echo \"\$(date +%s) \$\$\" >\"\$GITDESK_SLOT_TAKEN\"; $script" sh "$@" \
+        >>"$out" 2>>"$err" &
     locker=$!
     status=0
     wait "$locker" || status=$?
@@ -111,8 +168,8 @@ smoke)
     # A run in the session of the second user (shells/macos/smoke.sh): for as long as the command
     # runs, `caffeinate -d -i -w` keeps the display from sleeping (-d) and the Mac from sleeping
     # while idle (-i), and ends with this script's process (-w). It holds none of the command's
-    # output: one that kept a pipe open would keep whatever reads the output waiting after the
-    # command has ended.
+    # output, and the command's output is files, not pipes: one that kept a pipe open would keep
+    # whatever reads the output waiting after the command has ended.
     case " $* " in
     *" -Dsmoke-display "* | *" -Dsmoke-display=true "*) ;;
     *)

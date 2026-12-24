@@ -567,6 +567,20 @@ through a host build their core with `test/core_harness.zig`: the app core, its 
 host with the executors of the sandbox, whose events the test's own type records, and the log of
 the session where the test asks for it.
 
+## The slots
+
+`tools/slot.sh test|smoke <command>` runs a suite, the fast tests, the tests against git, the
+smoke test or a part of it in a slot shared by every worktree of this Mac: two for `test`, one
+for `smoke`. Each run is a line of `~/Library/Caches/GitDesk/slots.tsv`, with tabs between: when
+it was asked for, the kind, the seconds it waited and ran, its status, its folder, its command,
+and the file that keeps what it printed. The command writes its output and its errors to files,
+which the script passes on to the caller as the run goes, each where it would have gone, and
+into the run's file in `runs/` beside the log: the file of a run that ends with 0 or gets no slot
+is removed, and the newest 200 of the others are kept, so that which test failed in a run that
+passed again later can still be read. It holds no pipe of the command's, so that what the command
+leaves running keeps no caller waiting. `tools/slot.test.sh` runs it with slots and a log of
+its own in a folder of `mktemp -d`.
+
 ## The full runs: the daily simulation, the full suite and the smoke test
 
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the

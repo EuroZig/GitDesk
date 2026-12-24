@@ -161,6 +161,7 @@ pub fn snapshot(
     const io = r.io;
     // Every command is awaited before a failure returns: each uses the arena of the work.
     var tree_read = io.async(out_beside, .{ r.*, .{&status_args} });
+    var head_read = io.async(git.besideOf(Run.headRef), .{ r.*, .{} });
     var refs_read = io.async(out_beside, .{ r.*, .{&refs_of.refs_args} });
     var tags_read = io.async(out_beside, .{ r.*, .{&refs_of.tag_names_args} });
     var remotes_read = io.async(out_beside, .{ r.*, .{&remote_args} });
@@ -170,6 +171,7 @@ pub fn snapshot(
     var template_read = io.async(git.besideOf(commitTemplate), .{ r.*, .{} });
     var submodules_read = io.async(git.besideOf(submodules), .{ r.*, .{} });
     const tree_out = tree_read.await(io);
+    const head_out = head_read.await(io);
     const refs_out = refs_read.await(io);
     const tags_out = tags_read.await(io);
     const remotes_out = remotes_read.await(io);
@@ -180,6 +182,7 @@ pub fn snapshot(
     const submodules_out = submodules_read.await(io);
 
     const tree = try parseStatus(a, try tree_out.take(r));
+    const on_branch = branchOf(try head_out.take(r));
     const refs = try refs_of.parseRefs(a, try refs_out.take(r));
     const local_tags = try refs_of.parseTagNames(a, try tags_out.take(r));
     const remotes = try remotes_out.take(r);
@@ -199,9 +202,9 @@ pub fn snapshot(
         w.operation()
     else if (tree.conflicts.len != 0) .conflictsLeft else null;
 
-    const tip = tree.tip();
+    const tip = tree.tip(on_branch);
     const is_detached = tip == .detached;
-    const branch = if (is_detached) "" else tree.head;
+    const branch = on_branch orelse "";
     var branches = refs.branches;
     // A branch without a commit is no ref yet.
     if (!is_detached and !contains(branches, branch)) {
@@ -403,8 +406,6 @@ fn nameOf(names: []const Named, path: []const u8) []const u8 {
 // ---- the working tree: git status --porcelain=v2 -z ----
 
 const Tree = struct {
-    /// The name of the branch, or `(detached)`.
-    head: []const u8 = "",
     /// The sha of the commit HEAD is at; empty while it has none.
     oid: []const u8 = "",
     /// The branch has no commit yet.
@@ -415,13 +416,22 @@ const Tree = struct {
     changes: []const t.Change = &.{},
     conflicts: []const t.Conflict = &.{},
 
-    /// What HEAD is on: no branch where git names it `(detached)`, else a branch, without a commit
-    /// where git names the commit `(initial)`.
-    fn tip(tree: Tree) t.Tip {
-        if (std.mem.eql(u8, tree.head, "(detached)")) return .detached;
+    /// What HEAD is on: no branch where `branch`, the branch HEAD names (`branchOf`), is null, else
+    /// a branch, without a commit where git names the commit `(initial)`. The `# branch.head` git
+    /// prints is not asked: it is `(detached)` on a branch of that name too.
+    fn tip(tree: Tree, branch: ?[]const u8) t.Tip {
+        if (branch == null) return .detached;
         return if (tree.unborn) .unborn else .branch;
     }
 };
+
+/// The branch of `ref`, the full ref HEAD names (`Run.headRef`): its name without `refs/heads/`,
+/// or null where HEAD names none and is detached.
+fn branchOf(ref: ?[]const u8) ?[]const u8 {
+    const heads = "refs/heads/";
+    const full = ref orelse return null;
+    return if (std.mem.startsWith(u8, full, heads)) full[heads.len..] else full;
+}
 
 /// Reads the output of `git status --porcelain=v2 -z --branch --show-stash`.
 /// A line it doesn't know is skipped, as the format asks of its readers.
@@ -443,8 +453,6 @@ fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
                 if (std.mem.eql(u8, name, "branch.oid")) {
                     tree.unborn = std.mem.eql(u8, words.rest(), "(initial)");
                     if (!tree.unborn) tree.oid = words.rest();
-                } else if (std.mem.eql(u8, name, "branch.head")) {
-                    tree.head = words.rest();
                 } else if (std.mem.eql(u8, name, "branch.ab")) {
                     tree.ahead = count(words.next());
                     tree.behind = count(words.next());
@@ -575,8 +583,7 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
         "u UU N... 100644 100644 100644 100644 aaa bbb ccc both.txt\x00" ++
         "? notes/to do.txt\x00! ignored.o\x00";
     const tree = try parseStatus(arena.allocator(), text);
-    try expectEqualStrings("feature x", tree.head);
-    try expectEqual(.branch, tree.tip());
+    try expectEqual(.branch, tree.tip("feature x"));
     try expectEqual(.{ 3, 2, 1 }, .{ tree.ahead, tree.behind, tree.stashes });
     const expected = [_]t.Change{
         .{ .path = "src/main.zig", .kind = .modified },
@@ -666,17 +673,19 @@ test "a branch without a commit is unborn, and a clean tree has no changes" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const tree = try parseStatus(arena.allocator(), "# branch.oid (initial)\x00# branch.head main\x00");
-    try expectEqual(.unborn, tree.tip());
-    try expectEqualStrings("main", tree.head);
+    try expectEqual(.unborn, tree.tip("main"));
     try expectEqual(.{ 0, 0, 0, 0 }, .{ tree.ahead, tree.stashes, tree.changes.len, tree.conflicts.len });
 }
 
-test "a HEAD git names detached is on no branch, at the commit git names" {
+test "a HEAD that names no branch is detached, at the commit git names" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const tree = try parseStatus(arena.allocator(), "# branch.oid 1234\x00# branch.head (detached)\x00");
-    try expectEqual(.detached, tree.tip());
+    try expectEqual(.detached, tree.tip(branchOf(null)));
     try expectEqualStrings("1234", tree.oid);
+    // A branch git lets be named `(detached)`, of which git prints the same line.
+    try expectEqual(.branch, tree.tip(branchOf("refs/heads/(detached)")));
+    try expectEqualStrings("(detached)", branchOf("refs/heads/(detached)").?);
 }
 
 test "the worktrees are the main one, then the linked ones, with what each has checked out" {

@@ -368,9 +368,10 @@ Why: [ADR 0042](adr/index.md#0042).
   commands, or each in as many as keep a command line within its length (`Run.overPaths`), all
   of which run before the first that failed fails the read; one with none runs neither. A
   marker longer than seven, which the attribute `conflict-marker-size` asks for, is not counted.
-  `tip` says what HEAD is on, as `git status` says it: `detached` where it names the branch
-  `(detached)`, a commit, a tag or a rebase that waits checked out, with `branch` empty;
-  `unborn` where it names the commit `(initial)`, a branch without one; else `branch`
+  `tip` says what HEAD is on: `detached` where `git symbolic-ref` finds it names no branch, a
+  commit, a tag or a rebase that waits checked out, with `branch` empty, and not where
+  `git status` names the branch `(detached)`, which is a name git takes; `unborn` where the
+  status names the commit `(initial)`, a branch without one; else `branch`
   ([ADR 0277](adr/0277-the-status-says-what-head-is-on.md)). A fetch on no branch names none,
   and fetches the remote a repository has without one. A renamed file is
   a deleted and a new one. `tags` is every local tag, which a `git for-each-ref` of its own lists by

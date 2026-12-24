@@ -1923,6 +1923,22 @@ test "the status tip is a branch, unborn, or detached at a commit, at a tag and 
     try expectEqualStrings("topic", back.branch);
 }
 
+test "the status tip is a branch named (detached), of which git prints what it prints of a detached HEAD" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "f.txt", "1\n", "First");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "(detached)" });
+    const status = try s.status(repo);
+    try expectEqual(.branch, status.tip);
+    try expectEqualStrings("(detached)", status.branch);
+    try expectEqual(2, status.branches.len);
+    const listed = for (status.branches) |b| {
+        if (std.mem.eql(u8, b, "(detached)")) break true;
+    } else false;
+    try expect(listed);
+}
+
 test "the status counts each other branch against HEAD, but those the read says are counted" {
     const s = try Sandbox.create();
     defer s.destroy();

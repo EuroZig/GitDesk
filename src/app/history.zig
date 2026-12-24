@@ -437,6 +437,23 @@ fn switchTo(app: *const Window, target: BranchOf) t.SwitchRequest {
     return .{ .branch = target.branch, .track = .{ .remote = remote, .branch = target.branch } };
 }
 
+/// Whether a checkout of `target` goes to the branch checked out: it is that branch, or the
+/// remote's branch it tracks.
+pub fn checksOutCurrent(app: *const Window, target: BranchOf) bool {
+    const to = switchTo(app, target);
+    return to.track == null and eql(to.branch, app.st().branch);
+}
+
+/// The remote's branch the current one tracks, as the status lists it; null where none is.
+pub fn trackedBranch(app: *const Window) ?t.RemoteBranch {
+    const current = app.st().branch;
+    for (app.st().remoteBranches) |known| {
+        const local = known.trackedBy orelse continue;
+        if (eql(local, current)) return .{ .remote = known.remote, .branch = known.branch };
+    }
+    return null;
+}
+
 /// The branch `branch` of the remote `remote`, as the status lists it; null where it doesn't.
 pub fn remoteBranchOf(app: *const Window, remote: []const u8, branch: []const u8) ?t.RemoteBranchInfo {
     for (app.st().remoteBranches) |known| {

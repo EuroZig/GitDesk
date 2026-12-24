@@ -335,6 +335,35 @@ test "checking out brings the changes along when the settings say so" {
     try j.expectStack(&.{.ChangesView});
 }
 
+test "checking out the branch checked out, or the remote's branch it tracks, does nothing" {
+    // Changes stay where they are, as GitHub Desktop's checkout of the current branch returns
+    // early, whatever the setting would do with them (docs/decisions.md).
+    inline for (.{ .stash, .ask }) |behavior| {
+        const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = behavior } });
+        defer j.destroy();
+        try expect(j.state().repo.hasChanges);
+        j.send(.@"branch.checkout", .{ .branch = "main" });
+        j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "main" });
+        try j.expectStack(&.{.ChangesView});
+        try j.expectSteps(&.{});
+        try expectEqual(0, j.unresolved());
+        try expect(!j.state().repo.hasStash);
+    }
+
+    // The menu of origin's main offers no Check Out, and that of a branch the current one doesn't
+    // track does.
+    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
+    defer j.destroy();
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "main" });
+    try expect(!try j.can(.@"branch.checkoutSelected"));
+    j.send(.dismiss, {});
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    j.send(.@"branch.checkoutSelected", {});
+    const checkout = try j.params(.@"Op.StashAndCheckout");
+    try expectEqualStrings("feature-x", checkout.branch);
+}
+
 test "a switch that brings changes and whose restore conflicts shows the changes on the branch switched to" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -503,10 +503,16 @@ pub const Repo = struct {
     /// finishes; null for a branch of none, or where git-flow is not set up.
     gitFlowKind: ?status.GitFlowKind = null,
     /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
-    /// the one the history shows, is the current one, which a remote's branch never is; null while
-    /// none is
+    /// the one the history shows, is the current one, or the remote's branch the current one
+    /// tracks, whose checkout checks out the current one; null while none is
     /// (docs/adr/index.md#0215).
     selectedIsCurrent: ?bool = null,
+    /// The branch checked out, where HEAD is on a branch with a commit; null off one. A checkout of
+    /// it does nothing, as GitHub Desktop's `checkoutBranchCore` does nothing (docs/decisions.md).
+    checkedOut: ?[]const u8 = null,
+    /// The remote's branch the one checked out tracks, as the status lists it: its checkout checks
+    /// out the branch checked out (`RemoteBranchInfo.trackedBy`); null where there is none.
+    tracked: ?params.RemoteBranch = null,
     branchPublished: bool,
     /// The rebase onto the base the rebase dialog holds writes again a commit the upstream of the
     /// current branch holds, or it can't be told: it warns of the force push it requires

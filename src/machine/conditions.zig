@@ -378,6 +378,20 @@ pub fn Of(comptime M: type) type {
             return open and selectedIsCurrent == false;
         }
 
+        /// The branch a row's checkout names is the one checked out, or the remote's branch it
+        /// tracks: the checkout does nothing, as GitHub Desktop's does nothing (docs/decisions.md).
+        pub fn checksOutCurrent(payload: Payload, checkedOut: ?[]const u8, tracked: ?t.RemoteBranch) bool {
+            const current = checkedOut orelse return false;
+            return switch (payload) {
+                .Branch => |picked| t.eql(picked.branch, current),
+                .RemoteBranch => |picked| if (tracked) |upstream|
+                    t.eql(picked.remote, upstream.remote) and t.eql(picked.branch, upstream.branch)
+                else
+                    false,
+                else => false,
+            };
+        }
+
         pub fn canCompareBranch(showsOther: bool, hasOtherBranch: bool) uim.Holds(t.CompareWithheld) {
             if (showsOther) return .{ .no = .showsOther };
             if (!hasOtherBranch) return .{ .no = .noOtherBranch };

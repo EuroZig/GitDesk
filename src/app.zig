@@ -731,6 +731,8 @@ pub const Window = struct {
     const selectedBranch = commit_history.selectedBranch;
     pub const checkoutOf = commit_history.checkoutOf;
     pub const remoteBranchOf = commit_history.remoteBranchOf;
+    const checksOutCurrent = commit_history.checksOutCurrent;
+    const trackedBranch = commit_history.trackedBranch;
     pub const shownRef = commit_history.shownRef;
     pub const commitIsHead = commit_history.commitIsHead;
 
@@ -1067,10 +1069,9 @@ pub const Window = struct {
                 .restackRewritesUpstream = app.restackRewritesUpstream(acts_on),
                 .gitFlowSetUp = s.gitFlow != null,
                 .gitFlowKind = if (s.gitFlow) |flow| flow.kindOf(acts_on) else null,
-                .selectedIsCurrent = if (app.selectedBranch()) |selected|
-                    selected.remote == null and eql(selected.branch, s.branch)
-                else
-                    null,
+                .selectedIsCurrent = if (app.selectedBranch()) |selected| app.checksOutCurrent(selected) else null,
+                .checkedOut = if (s.tip == .branch) s.branch else null,
+                .tracked = if (s.tip == .branch) app.trackedBranch() else null,
                 .branchPublished = app.isPublished(s.branch),
                 .rebaseRewritesUpstream = app.rebaseRewritesUpstream(app.formValues(.RebaseDialog).branch),
                 .amendRewritesPushed = app.amendRewritesPushed(),

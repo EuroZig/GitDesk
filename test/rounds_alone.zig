@@ -2385,7 +2385,6 @@ pub const points = [_]S.Point{
     .{ .case = .{ .route = .@"OverwriteStash.Route", .case = 4 } },
     .{ .case = .{ .route = .@"RewriteConfirmed.Route", .case = 5 } },
     .{ .case = .{ .route = .@"RewriteConfirmed.Route", .case = 6 } },
-    .{ .otherwise = .@"Checkout.Route" },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
     .{ .otherwise = .@"Prompt.ForcePush" },
     .{ .result = .@"Git.CheckoutDetached" },

@@ -378,6 +378,12 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.selectedIsCurrent"),
             .window(.repositoryOpen),
         } },
+        // A row's checkout names the branch checked out, or the remote's branch it tracks.
+        .{ .name = .checksOutCurrent, .reads = &.{
+            .payload,
+            .window(.@"repo.checkedOut"),
+            .window(.@"repo.tracked"),
+        } },
         // The history shows no branch that is not checked out, and the repository has another
         // branch: the comparison is offered (ADR 0215).
         .{
@@ -1572,10 +1578,12 @@ pub const machine: uim.Machine = .{
             },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
         }, .otherwise = .to(.@"Op.Push") },
-        // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts). Off a
-        // branch, which has no stash, they come along; a stash that overwrites the branch's asks
-        // first (ADR 0247).
+        // Checking out the branch checked out does nothing, as GitHub Desktop's does nothing
+        // (docs/decisions.md). Checking out with uncommitted changes asks, brings or stashes
+        // (Settings › Prompts). Off a branch, which has no stash, they come along; a stash that
+        // overwrites the branch's asks first (ADR 0247).
         .{ .name = .@"Checkout.Route", .on = .state(.@"settings.branchSwitchBehavior"), .cases = &.{
+            .{ .when = .checksOutCurrent, .do = .stay },
             .{ .when = .noChanges, .do = .to(.@"Op.CheckoutBranch") },
             .{ .when = .notOnBranch, .do = .to(.@"Op.CheckoutBranch") },
             .{ .is = .ask, .do = .to(.SwitchBranchDialog) },

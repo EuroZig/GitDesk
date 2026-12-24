@@ -925,6 +925,32 @@ test "discarding all changes of a branch without a commit empties the index" {
     try expectEqual(0, (try s.status(repo)).changes.len);
 }
 
+test "a discard deletes what git doesn't track but a repository of its own, which it names" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.init("work/nested");
+    try s.commitFile("work/nested", "n.txt", "n\n", "Nested");
+    _ = try s.init("work/folder/deep");
+    try s.write("work/new.txt", "new\n");
+
+    // The files named are deleted, and the repository among them stays and is named.
+    const one = try s.expectFailure(.@"Git.Clean", repo, .{ .paths = &.{ "new.txt", "nested/" } });
+    try expectEqualStrings("nested/ is a repository of its own, which a discard doesn't delete", one);
+    try expect(!try s.exists("work/new.txt"));
+    try expectEqualStrings("n\n", try s.read("work/nested/n.txt"));
+    // All of them: each repository, in a folder too.
+    try s.write("work/new.txt", "new\n");
+    const all = try s.expectFailure(.@"Git.Clean", repo, .{});
+    try expectEqualStrings(
+        "folder/deep/ and nested/ are repositories of their own, which a discard doesn't delete",
+        all,
+    );
+    try expect(!try s.exists("work/new.txt"));
+    try expect(try s.exists("work/nested/n.txt") and try s.exists("work/folder/deep/.git"));
+}
+
 test "lines are added to a file of the working tree, and a file is written" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -675,14 +675,29 @@ pub fn resetHard(work: *Work) !void {
 /// Deletes the files git doesn't track: those at `paths`, or all of them. git clean reads no file
 /// of paths, so they are named in as many commands as hold them (`Run.overPaths`), and none of
 /// no path. git deletes on past a file it can't, and so do the commands after its own: the clean
-/// then fails as the first that failed.
+/// then fails as the first that failed. git leaves a folder that holds a repository of its own,
+/// whose commits may be found nowhere else, and says nothing of it: the clean then fails, naming
+/// each such folder of `paths` as `git ls-files` lists it after the clean.
 pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
-    const files = paths orelse {
-        _ = try work.run.out(&.{ "clean", "--force", "-d", "--quiet" });
-        return;
+    const r = &work.run;
+    const left = if (paths) |files| left: {
+        _ = try r.overPaths(&.{ literal, "clean", "--force", "-d", "--quiet", "--" }, files, 0);
+        break :left try r.overPaths(&.{ literal, "ls-files", "-z", "--others", "--exclude-standard", "--" }, files, 0);
+    } else left: {
+        _ = try r.out(&.{ "clean", "--force", "-d", "--quiet" });
+        break :left try r.out(&.{ "ls-files", "-z", "--others", "--exclude-standard" });
     };
-    _ = try work.run.overPaths(&.{ literal, "clean", "--force", "-d", "--quiet", "--" }, files, 0);
+    if (left.len == 0) return;
+    // What git lists after its clean is the folders it skipped, each as `nested/`.
+    var folders: std.ArrayList([]const u8) = .empty;
+    var each = std.mem.tokenizeScalar(u8, left, 0);
+    while (each.next()) |folder| try folders.append(work.arena, folder);
+    const last = folders.items[folders.items.len - 1];
+    if (folders.items.len == 1)
+        return r.fail("{s} is a repository of its own, which a discard doesn't delete", .{last});
+    const rest = try std.mem.join(work.arena, ", ", folders.items[0 .. folders.items.len - 1]);
+    return r.fail("{s} and {s} are repositories of their own, which a discard doesn't delete", .{ rest, last });
 }
 
 /// The files at `paths` as the last commit has them; a submodule among them checks out the commit

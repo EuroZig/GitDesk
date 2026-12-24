@@ -996,7 +996,10 @@ Why: [ADR 0042](adr/index.md#0042).
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. The new ones are named to `git clean` in as many commands as keep a command line within
   its length (`Run.overPaths`): each runs, also after one that failed, as git deletes on past a
-  file it can't, and the discard then fails with what git said of the first. A submodule
+  file it can't, and the discard then fails with what git said of the first. A folder that holds
+  a repository of its own, whose commits may be found nowhere else, stays, as `git clean` leaves
+  it with one `--force`: the discard deletes the rest and then fails, naming each such folder
+  `git ls-files --others` lists among what it discarded. A submodule
   restored, or every one where all changes go, checks out the commit recorded, its own changes
   thrown away, with `git submodule update --recursive --force`, as GitHub Desktop does
   ([decisions](decisions.md)). Lines and a hunk are a patch of the diff shown that `Git.Apply`

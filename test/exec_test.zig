@@ -10932,6 +10932,26 @@ test "a clone that stores files with Git LFS gets its hooks, and its files where
     try expectEqualStrings("one\x00two\n", try s.read("pulled/big.bin"));
 }
 
+test "a clone whose step of Git LFS fails is there, and its end names the step and why" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try lfsRepository(s, "work") orelse return error.SkipZigTest;
+    const source = try s.path("work");
+    // A `pre-push` hook of git's templates, which `git lfs install` won't write over.
+    try s.write("templates/hooks/pre-push", "#!/bin/sh\nexit 0\n");
+    _ = try s.git("", &.{ "config", "--global", "init.templateDir", try s.path("templates") });
+    const copy = try s.path("copy");
+    const end = try s.runAsked(.@"Git.Clone", s.job(.@"Git.Clone", null, .{ .source = source, .path = copy }));
+    const failed = end.lfsFailed orelse return error.TestExpectedLfsFailure;
+    try expectEqual(.install, failed.step);
+    try expectSays(failed.cause, "pre-push");
+    // The clone is there, and opens: its files checked out with the filters git is handed.
+    const cloned = try s.status(copy);
+    try expectEqualStrings("main", cloned.branch);
+    try expectEqualStrings("one\x00two\n", try s.read("copy/big.bin"));
+    try expectEqualStrings("#!/bin/sh\nexit 0\n", try s.read("copy/.git/hooks/pre-push"));
+}
+
 // What git does that stacked branches rely on
 // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 

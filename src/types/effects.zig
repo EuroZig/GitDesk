@@ -917,6 +917,23 @@ pub const RemoteEnd = struct {
     /// path the merge writes, or where it writes a folder, or in a folder where it writes a file;
     /// for a merge that is no fast-forward, also a change in the index. Empty for any other end.
     inTheWay: []const []const u8 = &.{},
+    /// A clone that went through, whose step of Git LFS after it failed: the clone stays as git
+    /// made it. Null for any other end.
+    lfsFailed: ?LfsFailure = null,
+};
+
+/// A step of Git LFS a clone that stores files with it takes once git made it.
+pub const LfsStep = enum {
+    /// `git lfs install --local`: Git LFS's hooks and its filters in the clone.
+    install,
+    /// `git lfs pull`: its files in place of the pointers git checked out.
+    pull,
+};
+
+/// A step of Git LFS that failed after a clone, and git-lfs's words of why.
+pub const LfsFailure = struct {
+    step: LfsStep,
+    cause: []const u8,
 };
 
 /// How a revert or a cherry-pick ended. A failure is the effect's error; where git refused it over

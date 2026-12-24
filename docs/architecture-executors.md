@@ -66,7 +66,7 @@ Why: [ADR 0042](adr/index.md#0042).
       executor, as `git lfs untrack` takes them, which needs no git-lfs; and after `Git.Clone`, in
       a clone that stores files with Git LFS where git-lfs is there, `git lfs install --local`,
       and `git lfs pull` where git's config set no filter of Git LFS as git checked out its files
-      (`lfs.installInClone`)
+      (`lfs.installInClone`), which ends as the clone does ("The remote effects")
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
       as `git format-patch --stdout -1` writes each, one after the other, the oldest first; and
@@ -1032,7 +1032,10 @@ Why: [ADR 0042](adr/index.md#0042).
   without goes to its own name with `--set-upstream`, whatever was asked, as GitHub Desktop
   pushes ([decisions](decisions.md)). A clone makes
   its folder and the folders on the way to it; one that fails or is cancelled leaves the folder
-  as it was: missing, or empty. Removing
+  as it was: missing, or empty. Its step of Git LFS (`lfs.installInClone`) ends as the clone does:
+  one that is cancelled, or fails with no words of git-lfs, leaves the folder as it was; one that
+  git-lfs fails, as `git lfs install` fails over a hook of the clone it didn't write, leaves the
+  clone, and its end names the step and git-lfs's words (`RemoteEnd.lfsFailed`). Removing
   a remote removes the branches git keeps of it and the upstreams of the local branches that
   track it, and renaming one renames both.
 - **git asks through the askpass helper**

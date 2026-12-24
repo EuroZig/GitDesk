@@ -57,13 +57,14 @@ fn branchesConfigured(work: *Work) ![]const u8 {
 /// asked, so a clone that fails is one of the remote. A clone that fails leaves
 /// the folder as it was: git deletes what it made, and a clone that is
 /// cancelled is killed, so the folder is deleted here, or emptied if it was
-/// there before.
-pub fn clone(work: *Work, request: t.CloneRequest) !void {
+/// there before. The step of Git LFS after it (`lfs.installInClone`) ends as the clone does: one
+/// that is cancelled, or fails with no words of git-lfs, takes the clone back as a cancel does; one
+/// that git-lfs fails leaves the clone, and the end names it (`RemoteEnd.lfsFailed`).
+pub fn clone(work: *Work, request: t.CloneRequest) !t.RemoteEnd {
     const path = request.path;
     if (!std.fs.path.isAbsolute(path)) return work.run.fail("{s} is not an absolute path", .{path});
     const parent = std.fs.path.dirname(path) orelse return work.run.fail("{s} has no folder around it", .{path});
     try work.makeFolder(parent);
-    const cwd = Io.Dir.cwd();
     const before = try folderOf(work.io, path);
     if (before == .full) return work.run.fail("{s} already exists, and is no empty folder", .{path});
     // The folder around the clone, with the environment of the repository it becomes.
@@ -72,17 +73,26 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     work.watch();
     // Its submodules come along, and theirs, as GitHub Desktop clones (docs/decisions.md).
     _ = work.run.talk(&.{ "clone", "--progress", "--recurse-submodules", "--", request.source, path }) catch |e| {
-        if (e == error.Canceled) {
-            cwd.deleteTree(work.io, path) catch {};
-            if (before == .empty) cwd.createDirPath(work.io, path) catch {};
-        }
+        if (e == error.Canceled) takeBack(work.io, path, before);
         // A clone whose files are stored with Git LFS stops at their checkout where git-lfs is
         // not there to fetch them.
         if (e == error.RemoteFailed and work.lfsMissing(path)) return error.LfsNotFound;
         return e;
     };
     // As GitHub Desktop's Initialize Git LFS does, without asking (docs/decisions.md).
-    try lfs.installInClone(work, path);
+    const failed = lfs.installInClone(work, path) catch |e| {
+        takeBack(work.io, path, before);
+        return e;
+    };
+    return .{ .lfsFailed = failed };
+}
+
+/// Takes back the clone at `path`, which held what `before` says: the folder is deleted, and made
+/// again where it was there empty.
+fn takeBack(io: Io, path: []const u8, before: Folder) void {
+    const cwd = Io.Dir.cwd();
+    cwd.deleteTree(io, path) catch {};
+    if (before == .empty) cwd.createDirPath(io, path) catch {};
 }
 
 /// What a folder holds.

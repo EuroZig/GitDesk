@@ -410,7 +410,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Locate" => repositories.locate(work, request),
         .@"CommandLineTool.Install" => command_line_tool.install(work, request),
         .@"Git.Init" => repositories.initialize(work, request.path),
-        .@"Git.Clone" => ended(remote.clone(work, request)),
+        .@"Git.Clone" => remote.clone(work, request),
         .@"Git.Diff" => changes.diff(work, request),
         .@"Git.Log" => changes.log(work, request),
         .@"Git.Compare" => branches.compare(work, request.branch),

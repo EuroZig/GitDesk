@@ -35,15 +35,28 @@ pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
 /// with Git LFS and `git-lfs` is on the search path, `git lfs install --local`, so that a push
 /// takes its files along; and, where git's config set no filter of Git LFS as git checked it out,
 /// its files, `git lfs pull`, in place of the pointers git checked out. Nothing where it stores
-/// none, or where git-lfs is not there, where git checked out the pointers.
-pub fn installInClone(work: *Work, path: []const u8) !void {
-    if ((try lfs_patterns.read(work.io, work.arena, path)).len == 0) return;
-    if (try work.onSearchPath(git.lfs_program) == null) return;
+/// none, or where git-lfs is not there, where git checked out the pointers. A command of Git LFS
+/// that fails, as `git lfs install` does over a hook of the clone it didn't write, leaves the clone
+/// as it stands: the step that failed, and git-lfs's words of why; null where none failed.
+pub fn installInClone(work: *Work, path: []const u8) !?t.LfsFailure {
+    if ((try lfs_patterns.read(work.io, work.arena, path)).len == 0) return null;
+    if (try work.onSearchPath(git.lfs_program) == null) return null;
     try work.in(path);
     const r = &work.run;
     const filtered = try hasFilter(r);
-    _ = try r.out(&.{ "lfs", "install", "--local" });
-    if (!filtered) _ = try r.talk(&.{ "lfs", "pull" });
+    if (try failedStep(r, .install, r.out(&.{ "lfs", "install", "--local" }))) |failed| return failed;
+    if (filtered) return null;
+    return failedStep(r, .pull, r.talk(&.{ "lfs", "pull" }));
+}
+
+/// The step of Git LFS `step` that `ran` failed, with why, as `Run.cause` says it; null where it
+/// went through. A cancel, and what no command said, fail as they did.
+fn failedStep(r: *git.Run, step: t.LfsStep, ran: git.Error![]const u8) git.Error!?t.LfsFailure {
+    _ = ran catch |e| return switch (e) {
+        error.GitFailed, error.RemoteFailed => .{ .step = step, .cause = r.cause },
+        else => e,
+    };
+    return null;
 }
 
 /// Whether git's config, with the filters the executors hand it, sets Git LFS's filter, as

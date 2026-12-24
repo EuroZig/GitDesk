@@ -7,9 +7,11 @@
 //! while it compares with a branch whose commits are none of those loaded, its tab "Behind" shown.
 //! It does so with 500, 5 000 and 50 000 commits. The selected commit is the oldest loaded, or the
 //! oldest of the comparison. The changes view is timed with 1 000, 10 000 and 100 000 changed
-//! files, for reference: it lists every one of them. Last, it times a whole `shown` event of the
-//! runtime with one window of a repository and with three, which builds every view model of every
-//! window
+//! files, for reference: it lists every one of them, and with 2 000, 10 000 and 20 000 changed
+//! files all selected together, with what keeping that selection costs after each step, both of
+//! whose costs grow with the files as the list's does. Last, it times
+//! a whole `shown` event of the runtime with one window of a repository and with three, which
+//! builds every view model of every window
 //! (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 
 const std = @import("std");
@@ -233,6 +235,37 @@ pub fn main(init: std.process.Init) !void {
         defer app.destroy();
         const changes = timeView(.ChangesView, io, gpa, app, {}, callsFor(count * 10));
         try out.print("{d:>8} | {d:>10.1}\n", .{ count, us(changes) });
+        try out.flush();
+    }
+
+    try out.print(
+        \\
+        \\Every changed file selected together, as Select All does. step: what the selection costs
+        \\after each step of a call, which keeps the files a status holds and the filter shows.
+        \\
+    , .{});
+    try out.print("{s:>8} | {s:>10} {s:>10}\n", .{ "files", "changes", "step" });
+    for ([_]usize{ 2_000, 10_000, 20_000 }) |count| {
+        var data: std.heap.ArenaAllocator = .init(gpa);
+        defer data.deinit();
+        const a = data.allocator();
+        const listed = changesOf(a, count);
+        const app = appWith(gpa, commitsOf(a, 'a', t.page_size), listed);
+        defer app.destroy();
+        const paths = must(a.alloc([]const u8, listed.len));
+        for (paths, listed) |*path, change| path.* = change.path;
+        app.selection.changed_files.set(gpa, paths);
+        const calls = callsFor(count * 10);
+        const changes = timeView(.ChangesView, io, gpa, app, {}, calls);
+        const keep = struct {
+            fn of(_: Allocator, w: *Window) void {
+                w.keepChangedFiles();
+            }
+        }.of;
+        const step = timing.timeCalls(io, gpa, calls, app, keep);
+        // Each file is kept: the status holds it, and no filter is on.
+        std.debug.assert(app.changedFilesSelected().?.len == count);
+        try out.print("{d:>8} | {d:>10.1} {d:>10.1}\n", .{ count, us(changes), us(step) });
         try out.flush();
     }
 

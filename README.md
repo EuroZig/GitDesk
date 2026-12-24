@@ -1149,7 +1149,8 @@ Other build steps:
   `zig build test-syntax` to compare the tokeniser with; it needs node, and is run after a
   change to the grammars or to the files
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
-  changes view cost with a long history or many changed files, and what a `shown` event costs
+  changes view cost with a long history or many changed files, with all of them selected together
+  as well, and what a `shown` event costs
   with one window of a repository and with three (`bench/view_models_bench.zig`);
   `-Doptimize=ReleaseSafe` measures them as the app ships
 - `zig build bench-issue-graph`: Measures what the layout of the graph of the issues costs with

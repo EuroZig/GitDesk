@@ -10,6 +10,7 @@ const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
 const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
+const PathIndex = @import("path_index.zig").PathIndex;
 const t = core.t;
 const FileOf = core.FileOf;
 const eql = core.eql;
@@ -214,8 +215,10 @@ pub fn selectChangedFiles(app: *Window, paths: []const []const u8) void {
 
 /// The changed files selected together keep those a status still holds and the filter shows: one
 /// left is selected alone, with its diff asked for, which the call that read the status reads after
-/// it, and `Op.ReadDiffLeft` after the filter, as GitHub Desktop reads the diff of the one file left
-/// selected (docs/decisions.md); none left, nothing is selected.
+/// it, and `Op.ReadDiffLeft` after the filter and after a box ticked (`Op.UpdatePartialSelection`),
+/// as GitHub Desktop reads the diff of the one file left selected (docs/decisions.md); none left,
+/// nothing is selected. Each path is looked up in the index of the status, so the cost grows with
+/// the files selected.
 pub fn keepChangedFiles(app: *Window) void {
     const paths = app.selection.changed_files.get() orelse return;
     var kept: std.ArrayList([]const u8) = .empty;
@@ -243,10 +246,14 @@ pub fn changedFilesSelected(app: *const Window) ?[]const []const u8 {
     return app.selection.changed_files.get();
 }
 
-/// Whether the changed file at `path` is selected, alone or among several.
-pub fn changeSelected(app: *const Window, path: []const u8) bool {
-    if (app.selectedChangedFile()) |selected| return eql(selected, path);
-    return app.menuOfSeveralFiles(path);
+/// The changed files selected, alone or among several, indexed once for a model that asks of each
+/// row whether it is. The index points into the selection, and lives in `a`.
+pub fn changesSelected(app: *const Window, a: std.mem.Allocator) PathIndex {
+    var index: PathIndex = .{};
+    if (app.selectedChangedFile()) |path| {
+        index.add(a, path);
+    } else if (app.changedFilesSelected()) |paths| index.reset(a, paths);
+    return index;
 }
 
 /// The text selected of the diff shown, where it names rows of the layout diffs are shown in: of

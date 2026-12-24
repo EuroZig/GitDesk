@@ -707,7 +707,10 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
         .@"changes.files.include", .@"changes.files.exclude" => {
             const include = call.action == .@"changes.files.include";
             const named = call.params.paths.?;
-            for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
+            var named_index: PathIndex = .{};
+            defer named_index.deinit(gpa);
+            named_index.reset(gpa, named);
+            for (excluded) |other| if (!named_index.contains(other)) must(left_out.append(gpa, other));
             for (named) |path| {
                 if (!app.isChanged(path)) continue;
                 if (!include) must(left_out.append(gpa, path));
@@ -742,9 +745,13 @@ fn toggleWhole(app: *Window, named: []const []const u8) void {
     defer left_out.deinit(gpa);
     var whole: std.ArrayList(bool) = .empty;
     defer whole.deinit(gpa);
-    for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
+    var named_index: PathIndex = .{};
+    defer named_index.deinit(gpa);
+    named_index.reset(gpa, named);
+    for (excluded) |other| if (!named_index.contains(other)) must(left_out.append(gpa, other));
     for (named) |path| {
-        const was_excluded = forms.contains(excluded, path);
+        // The index of those left out holds them until `setExcluded` below.
+        const was_excluded = app.isExcluded(path);
         const changed = app.isChanged(path);
         const was_whole = changed and !was_excluded and app.partialOf(path) == null;
         must(whole.append(gpa, was_whole));

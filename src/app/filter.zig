@@ -8,7 +8,6 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const t = core.t;
 const must = uim.must;
-const eql = core.eql;
 const Held = @import("held.zig").Held;
 /// The model of the window the filter is of.
 const Window = core.Window;
@@ -61,10 +60,10 @@ pub fn shows(app: *const Window, change: t.Change) bool {
     return text.len == 0 or std.ascii.findIgnoreCase(change.path, text) != null;
 }
 
-/// Whether the changed file at `path` is one the filter hides.
+/// Whether the changed file at `path` is one the filter hides, looked up in the index of the status.
 pub fn hides(app: *const Window, path: []const u8) bool {
-    for (app.st().changes) |change| if (eql(change.path, path)) return !app.shows(change);
-    return false;
+    const change = app.changeOf(path) orelse return false;
+    return !app.shows(change);
 }
 
 /// The changed files that show, in the order of the status.

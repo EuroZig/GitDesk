@@ -761,6 +761,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     const in = app.shared.language;
     const shown = app.shownChanges(a);
     const files = must(a.alloc(t.FileChange, shown.len));
+    const selected = app.changesSelected(a);
     var shown_included: usize = 0;
     var shown_whole: usize = 0;
     for (files, shown) |*file, change| {
@@ -771,7 +772,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             .name = named.name(),
             .kind = app.kindSeen(change),
             .inclusion = app.inclusionOf(change.path),
-            .selected = app.changeSelected(change.path),
+            .selected = selected.contains(change.path),
         };
         shown_included += @intFromBool(file.inclusion != .none);
         shown_whole += @intFromBool(file.inclusion == .all);

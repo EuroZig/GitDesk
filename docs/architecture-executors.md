@@ -10,7 +10,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - Effects with an executor are those `routed` in `src/exec/executors.zig` names, here by what
     they do:
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Relocate`, which
-      puts a repository whose folder is gone at another folder, `State.Forget`,
+      puts a repository whose folder is gone at another folder, or forgets it where the state
+      knows that folder already, `State.Forget`,
       `State.Rename`, `State.ShowDiffs`, the history's options, `State.HistoryOptions`,
       `State.Windows`, the settings, `State.Settings` and
       `State.PromptOff`, the tags that wait for a push, `State.TagsToPush`, the branches

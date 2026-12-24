@@ -390,7 +390,8 @@ fn renamed(
 /// `move.repository`, whose folder is gone, is at `move.to` from now on, with `move.url` as the
 /// URL of its default remote: at its place in the list, with its alias, its group, its branches
 /// pinned and its tags that wait for a push. The worktree it had open is of the folder it left:
-/// none is open. A file that names `move.to` already keeps that one, and forgets `move.repository`.
+/// none is open. A file that names `move.to` already keeps what it has of that one, and forgets
+/// `move.repository`; `move.to` opens at its own folder, and keeps no worktree open.
 pub fn relocate(saved: *Saved, arena: Allocator, move: t.RepositoryMove) Allocator.Error!void {
     const from = move.repository;
     const to = move.to;
@@ -398,6 +399,7 @@ pub fn relocate(saved: *Saved, arena: Allocator, move: t.RepositoryMove) Allocat
         // It stays where it is.
     } else if (saved.knows(to)) {
         try forget(saved, arena, .{ .repository = from });
+        saved.worktrees = (try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, to)).items;
     } else {
         saved.worktrees = (try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, from)).items;
         saved.repositories = try renamed([]const u8, arena, saved.repositories, from, to);
@@ -555,7 +557,10 @@ test "a repository relocated to a folder the state knows already leaves one entr
         try savePinnedBranches(&saved, arena, .{ .repository = repository, .branches = &.{"main"} });
     }
     saved.repositoryGroups = &.{.{ .name = "Work", .repositories = &.{ "/r/one", "/m/one" } }};
+    try open(&saved, arena, .{ .repository = "/m/one", .worktree = "/m/one-fix" });
     try relocate(&saved, arena, .{ .repository = "/r/one", .to = "/m/one", .url = "https://example.com/moved.git" });
+    // It opens at its own folder.
+    try expectEqual(0, saved.worktrees.len);
     // The one it knows keeps what it had, and the one whose folder is gone leaves.
     try expectEqual(1, saved.repositories.len);
     try expectEqualStrings("/m/one", saved.repositories[0]);

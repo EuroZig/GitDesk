@@ -811,12 +811,15 @@ pub fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
 /// The repository `move.repository` of the list, whose folder is gone, is at `move.to` from now on,
 /// as the saved state keeps it: at its place in the list, with its alias, its group, its branches
 /// pinned and its tags that wait for a push. The worktree it had open is of the folder it left,
-/// and none is open; nor does a working tree of the folder it left keep a commit form.
+/// and none is open; nor does a working tree of the folder it left keep a commit form. Where the
+/// list holds `move.to` already, as another window located it while this call ran, `move.to`
+/// keeps what it has and `move.repository` is forgotten, as the saved state does.
 pub fn relocated(app: *Window, move: t.RepositoryMove) void {
     const shared = app.shared;
     const from = move.repository;
     const to = move.to;
     if (eql(from, to)) return;
+    if (forms.contains(app.repositoryList(), to)) return repositoryRemoved(app, from);
     const paths = must(app.gpa.dupe([]const u8, app.repositoryList()));
     defer app.gpa.free(paths);
     for (paths) |*path| if (eql(path.*, from)) {
@@ -929,10 +932,13 @@ fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
     Always.at(.repository_keeps_one_worktree_open, core.optionalEql(app.openWorktreeOf(repository), worktree));
 }
 
-/// GitDesk forgot the repository `removed`: the list holds the others.
+/// GitDesk forgot the repository `removed`, as a removal or a relocation to a folder the list holds
+/// does: the list holds the others.
 fn repositoryRemoved(app: *Window, removed: []const u8) void {
     app.shared.repositories.setAllBut(app.gpa, &.{}, removed, null);
     keepsOpen(app, removed, null);
+    // It has no alias, as the saved state forgot it with it.
+    setAlias(app, removed, null);
     // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
     app.shared.setTagsWaiting(removed, &.{});
     // Nor has it a branch pinned (ADR 0293).

@@ -66,10 +66,16 @@ pub fn perform(
             try keepUrl(world, repo.path, request.url);
         },
         // The repository whose folder is gone is at the folder located, with what the state keeps of
-        // it, and none of its worktrees open.
+        // it, and none of its worktrees open. A folder the state knows already keeps what it has,
+        // with none of its worktrees open either, and the repository located is forgotten.
         .@"State.Relocate" => {
             const repo = world.find(request.to) orelse return world.fail("{s} is not a repository", .{request.to});
-            if (!eql(request.repository, repo.path)) {
+            if (eql(request.repository, repo.path)) {
+                // It stays where it is.
+            } else if (has(world.known.items, repo.path)) {
+                try forget(world, request.repository);
+                commands.forgetOpenWorktree(world, repo.path);
+            } else {
                 commands.forgetOpenWorktree(world, request.repository);
                 for (world.known.items) |*path| if (eql(path.*, request.repository)) {
                     path.* = repo.path;
@@ -96,21 +102,7 @@ pub fn perform(
             }
             try keepUrl(world, repo.path, request.url);
         },
-        .@"State.Forget" => {
-            remove(&world.known, request.repository);
-            commands.forgetOpenWorktree(world, request.repository);
-            try keepUrl(world, request.repository, null);
-            try saveTagsToPush(world, .{ .repository = request.repository });
-            try savePinnedBranches(world, .{ .repository = request.repository });
-            // It leaves its group, which stays (ADR 0296).
-            const groups = try world.w().dupe(t.RepositoryGroup, world.repository_groups);
-            for (groups) |*group| {
-                var kept: std.ArrayList([]const u8) = .empty;
-                for (group.repositories) |path| if (!eql(path, request.repository)) try kept.append(world.w(), path);
-                group.repositories = kept.items;
-            }
-            world.repository_groups = groups;
-        },
+        .@"State.Forget" => try forget(world, request.repository),
         // Every group of the repositories (ADR 0296).
         .@"State.RepositoryGroups" => world.repository_groups = uim.typed.clone(world.w(), request.groups),
         // The tags of a repository that wait for its next push: none of it is kept without one.
@@ -455,6 +447,28 @@ fn saveTagsToPush(world: *World, waiting: t.RepositoryTags) !void {
     const tags = try world.w().alloc([]const u8, waiting.tags.len);
     for (tags, waiting.tags) |*kept, tag| kept.* = try world.keep(tag);
     try world.tags_to_push.append(world.w(), .{ .repository = try world.keep(waiting.repository), .tags = tags });
+}
+
+/// The saved state forgets `repository`, as the store does: its place in the list, its alias, the
+/// worktree it has open, the URL of its remote, its tags that wait, its pins and its group.
+fn forget(world: *World, repository: []const u8) !void {
+    remove(&world.known, repository);
+    for (world.aliases.items, 0..) |known, i| if (eql(known.repository, repository)) {
+        _ = world.aliases.orderedRemove(i);
+        break;
+    };
+    commands.forgetOpenWorktree(world, repository);
+    try keepUrl(world, repository, null);
+    try saveTagsToPush(world, .{ .repository = repository });
+    try savePinnedBranches(world, .{ .repository = repository });
+    // It leaves its group, which stays (ADR 0296).
+    const groups = try world.w().dupe(t.RepositoryGroup, world.repository_groups);
+    for (groups) |*group| {
+        var kept: std.ArrayList([]const u8) = .empty;
+        for (group.repositories) |path| if (!eql(path, repository)) try kept.append(world.w(), path);
+        group.repositories = kept.items;
+    }
+    world.repository_groups = groups;
 }
 
 /// The saved state keeps `url` as the URL of the default remote of `repository`, or none for null.

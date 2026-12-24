@@ -6,6 +6,7 @@ const gitdesk_app = @import("gitdesk_app");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
+const Rt = journey.Rt;
 const demo = journey.demo;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -234,6 +235,75 @@ test "Locate… asks which of the tags that wait and the branches pinned of the 
     try expectEqual(1, j.app.shared.pinnedOf("/m/gone").len);
     try expectEqualStrings("main", j.app.shared.pinnedOf("/m/gone")[0]);
     try expectEqual(0, j.app.shared.tagsWaiting("/r/gone").len);
+}
+
+test "Locate… of a folder another window located as it ran keeps what that one has, and forgets its own" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = Journey.saved(.{});
+    saved.repositories = &.{ "/r/gone", "/r/lost", demo };
+    saved.windows = &.{ "/r/gone", "/r/lost" };
+    saved.aliases = &.{
+        .{ .repository = "/r/gone", .alias = "Gone app" },
+        .{ .repository = "/r/lost", .alias = "Lost app" },
+    };
+    saved.tagsToPush = &.{
+        .{ .repository = "/r/gone", .tags = &.{"v1"} },
+        .{ .repository = "/r/lost", .tags = &.{"v2"} },
+    };
+    saved.pinnedBranches = &.{
+        .{ .repository = "/r/gone", .branches = &.{"main"} },
+        .{ .repository = "/r/lost", .branches = &.{"old"} },
+    };
+    saved.repositoryGroups = &.{
+        .{ .name = "Work", .repositories = &.{"/r/gone"} },
+        .{ .name = "Home", .repositories = &.{"/r/lost"} },
+    };
+    try j.loadSaved(saved);
+    // Both folders are gone, and each window says so.
+    const missing: Rt.Outcome = .{ .failure = .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" } };
+    const of_lost = try j.idOf(.@"Op.OpenWindow");
+    j.resolve(of_lost, missing);
+    j.resolve(of_lost - 1, missing);
+    try expectEqual(2, j.windows().len);
+    const windows = [2]u64{ j.windows()[0].id, j.windows()[1].id };
+    // Each locates the same folder, which the list doesn't hold as either picks it.
+    var calls: [2]u64 = undefined;
+    for (windows, &calls) |window, *call| {
+        j.sendIn(window, .@"missing.locate", {});
+        call.* = try j.idOf(.@"Op.RelocateRepository");
+        j.resolve(call.*, .{ .result = .{ .@"External.PickFolder" = .{ .path = "/m/found" } } });
+        j.resolve(call.*, .{ .result = .{ .@"Git.TopLevel" = .{ .path = "/m/found" } } });
+    }
+    try expect(calls[0] != calls[1]);
+    // The first keeps its repository there, with what it had.
+    j.resolve(calls[0], .{ .result = .{ .@"Git.Status" = j.status(.{ .repository = "/m/found" }) } });
+    j.resolve(calls[0], .{ .result = .{ .@"State.Relocate" = {} } });
+    try expectEqualStrings("v1", j.app.shared.tagsWaiting("/m/found")[0]);
+    // The second finds the folder known: the saved state keeps the one it knows, and forgets the
+    // one located, and so does the model.
+    j.resolve(calls[1], .{ .result = .{ .@"Git.Status" = j.status(.{ .repository = "/m/found" }) } });
+    const move = (j.rt.request(calls[1]) orelse return error.TestCallNotInFlight).effect.?.@"State.Relocate";
+    try expectEqualStrings("/r/lost", move.repository);
+    try expectEqualStrings("/m/found", move.to);
+    j.resolve(calls[1], .{ .result = .{ .@"State.Relocate" = {} } });
+    const shared = j.app.shared;
+    try expectEqual(2, j.app.repositoryList().len);
+    try expectEqualStrings("/m/found", j.app.repositoryList()[0]);
+    try expectEqualStrings(demo, j.app.repositoryList()[1]);
+    try expectEqualStrings("Gone app", j.app.aliasOf("/m/found").?);
+    try expectEqual(null, j.app.aliasOf("/r/lost"));
+    try expectEqual(1, shared.tagsWaiting("/m/found").len);
+    try expectEqualStrings("v1", shared.tagsWaiting("/m/found")[0]);
+    try expectEqual(0, shared.tagsWaiting("/r/lost").len);
+    try expectEqual(1, shared.pinnedOf("/m/found").len);
+    try expectEqualStrings("main", shared.pinnedOf("/m/found")[0]);
+    try expectEqual(0, shared.pinnedOf("/r/lost").len);
+    try expectEqual(0, shared.groupOf("/m/found").?);
+    try expectEqual(null, shared.groupOf("/r/lost"));
+    // The group it left stays, empty.
+    try expectEqual(0, shared.repositoryGroups()[1].repositories.len);
+    try expectEqual(null, shared.remoteUrlOf("/r/lost"));
 }
 
 test "Locate… refuses a folder that holds a repository GitDesk lists, and a cancel of its panel ends it" {

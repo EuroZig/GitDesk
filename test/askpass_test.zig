@@ -217,6 +217,33 @@ test "a sync of the issues asks as a fetch does, goes on with the answer, and en
     try expectNoneWaits(s);
 }
 
+test "a sync of the issues that may ask tells its phases, the one it asks in too" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    const repo = try workWithOrigin(s, try h.remote.url(s));
+    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+
+    // The sync asks as it fetches, which it told.
+    const asking = s.job(.@"Git.SyncIssues", repo, request);
+    _ = (try s.runAsked(.@"Git.SyncIssues", asking)).prompt.?.credentials;
+    try expectEqual(.fetching, asking.reported.items[0].phase);
+    try expectEqual(1, asking.reported.items.len);
+    try s.call(.@"Git.GiveUp", null, {});
+
+    // A sync that asks nothing tells each phase it goes through.
+    try s.writeScript("helper", remotes.knowing_helper);
+    _ = try s.git("", &.{ "config", "--global", "credential.helper", try s.path("helper") });
+    const synced = s.job(.@"Git.SyncIssues", repo, request);
+    try expectEqual(null, (try s.runAsked(.@"Git.SyncIssues", synced)).prompt);
+    const told = synced.reported.items;
+    try expect(told.len >= 2);
+    try expectEqual(.fetching, told[0].phase);
+    try expectEqual(.merging, told[1].phase);
+    try expectNoneWaits(s);
+}
+
 test "the answers a fetch went through with serve the sync of its call, and no other command" {
     var h: Http = undefined;
     try h.start();

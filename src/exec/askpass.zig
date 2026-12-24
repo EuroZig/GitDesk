@@ -136,6 +136,8 @@ pub const Asking = struct {
         a.mutex.lockUncancelable(a.io);
         defer a.mutex.unlock(a.io);
         try a.commands.append(a.gpa, command);
+        // What its work tells before `wait` is `job`'s.
+        command.current = job;
         if (a.carried) |*carried| if (carried.call == job.id) {
             command.inherited = carried.answers;
             carried.answers = .empty;
@@ -566,16 +568,18 @@ pub const Command = struct {
         return .{ .other = .{ .text = try arena_.dupe(u8, question) } };
     }
 
-    /// Tells the job of the effect that waits of the progress of the work, as its own.
+    /// Tells the job of the effect that waits of the progress of the work, as its own: a job of the
+    /// work's effect as it is told, and another the progress of a transfer, where it tells one.
     fn forwardProgress(ptr: ?*anyopaque, _: *Job, data: M.Progress) void {
         const command: *Command = @ptrCast(@alignCast(ptr.?));
-        const progress: t.Progress = switch (data) {
-            inline else => |p| if (@TypeOf(p) == t.Progress) p else return,
-        };
         const a = command.asking;
         a.mutex.lockUncancelable(a.io);
         defer a.mutex.unlock(a.io);
-        shared.tellProgress(command.current orelse return, progress);
+        const current = command.current orelse return;
+        if (current.effect == command.proxy.effect) return current.progress(data);
+        switch (data) {
+            inline else => |p| if (@TypeOf(p) == t.Progress) shared.tellProgress(current, p),
+        }
     }
 };
 

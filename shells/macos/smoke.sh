@@ -352,6 +352,8 @@
 #                        heading and a task, reached by Tab and created by ⌘Return
 #   code-block-paste     two lines of a code block copied and pasted into it, saved as lines of the
 #                        Markdown each after a line feed
+#   code-block-kind      the second of five lines of a code block made a paragraph, saved as one
+#                        code block of the three lines after it, and a ⌘Z of it, saved as one of five
 #   replaced-undo        an undo that goes with the text it was of: ⌘Z in an issue's description
 #                        opened after another's was edited and in a comment field a comment emptied,
 #                        each leaving the text as it is, and the pick of a commit template, whose
@@ -597,7 +599,8 @@ issue-authors hidden-issues
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text code-block-paste replaced-undo issue-table issue-table-edit issue-references
+issue-completion issue-rich-text code-block-paste code-block-kind replaced-undo issue-table issue-table-edit
+issue-references
 patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
@@ -8544,6 +8547,54 @@ SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
 holds_text "$raw" "$(printf 'one\ntwo\none\ntwo\n```')" "the code block is not as expected"
+}
+
+# ---- a line of a code block that takes another kind ----
+part_code_block_kind() {
+begin code-block-kind
+numbers_repo
+issue="$(git issue create -l todo -m "$(printf 'Count:\n\n```\none\ntwo\nthree\nfour\nfive\n```')" \
+    "Count in code" | created)"
+open_repo
+# The second line made a paragraph and the change undone, a word typed on the last line: one code
+# block of five lines is saved. Made a paragraph again: one code block of the three lines after it.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+$(open_issue "$issue" "Count in code")
+click issue.description.edit
+focused issue.description.field
+textfind issue.description.field two
+menubar menubar.format.codeBlock
+richstyle issue.description.field paragraph two
+key cmd+z
+richstyle issue.description.field codeblock,mono two
+textafter issue.description.field five
+typeat issue.description.field  more
+click issue.description.save
+gone issue.description.field
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+holds_text "$raw" "$(printf '```\none\ntwo\nthree\nfour\nfive more\n```')" "the code block undone is not one"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+$(open_issue "$issue" "Count in code")
+click issue.description.edit
+focused issue.description.field
+textfind issue.description.field two
+menubar menubar.format.codeBlock
+richstyle issue.description.field paragraph two
+richstyle issue.description.field codeblock,mono four
+snapshot $out/code-block-kind-1-paragraph
+click issue.description.save
+gone issue.description.field
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+holds_text "$raw" "$(printf 'two\n\n```\nthree\nfour\nfive more\n```')" "the lines after it are not one block"
+test "$(printf '%s\n' "$raw" | grep -c '^```')" = 4
 }
 
 # ---- an undo that goes when its text is replaced ----

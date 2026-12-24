@@ -312,7 +312,8 @@ enum RichText {
 
     /// Makes each paragraph of `storage` hold one block, after an edit: a paragraph with none takes
     /// a paragraph's, one that shares the block of a paragraph before it the block after it,
-    /// unless both are lines of one code block; a line that divides with text is a paragraph, and a
+    /// unless both are lines of one code block; the lines of a code block after one of them took
+    /// another kind share the block after it. A line that divides with text is a paragraph, and a
     /// code block holds no styles. A numbered item is numbered after the item before it. The line of
     /// a table holds the table's block, and no other paragraph a cell's.
     @MainActor
@@ -320,6 +321,8 @@ enum RichText {
         let string = storage.string as NSString
         var seen = Set<ObjectIdentifier>()
         var previous: BlockStyle?
+        // The block the line before held before it was made one, which `previous` replaced.
+        var previousHeld: BlockStyle?
         var numbers: [UInt32: UInt32] = [:]
         for (whole, content) in paragraphs(string) {
             var style: BlockStyle?
@@ -329,13 +332,18 @@ enum RichText {
                     stop.pointee = true
                 }
             }
-            var made = style ?? .paragraph()
+            let held = style ?? .paragraph()
+            var made = held
             if let table = TableHost.tables(of: storage, range: content).first?.attachment {
                 made = table.style
             } else if made.kind == GD_BlockKind_tableCell {
                 made = made.next
             } else if seen.contains(ObjectIdentifier(made)), !(made.multiline && previous === made) {
-                made = made.next
+                if made.multiline, previousHeld === made, let previous, previous.multiline {
+                    made = previous
+                } else {
+                    made = made.next
+                }
             }
             if made.kind == GD_BlockKind_rule, string.substring(with: content) != attachment {
                 made = made.with { $0 = RichBlock(kind: GD_BlockKind_paragraph, listDepth: $0.listDepth,
@@ -355,6 +363,7 @@ enum RichText {
             }
             seen.insert(ObjectIdentifier(made))
             previous = made
+            previousHeld = held
         }
     }
 

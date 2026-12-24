@@ -318,7 +318,16 @@ final class RichTextView: NSTextView {
     func setBlocks(_ change: ([BlockStyle]) -> [BlockStyle]) {
         let paragraphs = selectedParagraphs()
         let made = change(paragraphs.map(\.style))
-        let whole = paragraphs.reduce(paragraphs.first?.range ?? selectedRange()) { NSUnionRange($0, $1.range) }
+        var whole = paragraphs.reduce(paragraphs.first?.range ?? selectedRange()) { NSUnionRange($0, $1.range) }
+        // The lines of a code block after the selection take a block of their own, which an undo
+        // gives back.
+        if let (_, style) = paragraphs.last, style.multiline {
+            while NSMaxRange(whole) < string16.length,
+                  storage.attribute(.richBlock, at: NSMaxRange(whole), effectiveRange: nil) as? BlockStyle === style {
+                whole = NSUnionRange(whole, string16.paragraphRange(for: NSRange(location: NSMaxRange(whole),
+                                                                                 length: 0)))
+            }
+        }
         for ((range, _), style) in zip(paragraphs, made) where range.length == 0 {
             typingAttributes = RichText.typing(style, typingAttributes, first: range.location == 0)
         }
@@ -616,18 +625,19 @@ final class RichTextView: NSTextView {
     }
 
     /// The blocks of an editor's text are pasted as they were: several, or a table, on lines of
-    /// their own, each its block, a task's state too; the text of one paragraph with its styles and
-    /// links, in the block of the paragraph it lands in. Rich text from elsewhere pasted or dropped
-    /// keeps what the editor knows, `RichText.reduced`, and takes the block of the paragraph it lands
-    /// in; plain text is the text view's.
+    /// their own, each its block, a task's state too, where no table can be put a table as its text;
+    /// the text of one paragraph with its styles and links, in the block of the paragraph it lands in.
+    /// Rich text from elsewhere pasted or dropped keeps what the editor knows, `RichText.reduced`, and
+    /// takes the block of the paragraph it lands in; plain text is the text view's.
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         if type == .richBlocks {
             guard let blocks = RichBlocks.read(board) else {
                 let rich = (board.types ?? []).first(where: NSPasteboard.PasteboardType.richText.contains)
                 return readSelection(from: board, type: rich ?? .string)
             }
-            if blocks.contains(where: { $0.kind == GD_BlockKind_tableCell }) { return paste(blocks) }
-            if blocks.count > 1, !caretStyle.multiline { return paste(blocks) }
+            let table = blocks.contains { $0.kind == GD_BlockKind_tableCell }
+            if table, !selectedParagraphs().contains(where: { $0.style.multiline }) { return paste(blocks) }
+            if blocks.count > 1, !table, !caretStyle.multiline { return paste(blocks) }
             let runs = NSMutableAttributedString()
             for (place, block) in blocks.enumerated() {
                 if place > 0 { runs.append(NSAttributedString(string: "\n")) }

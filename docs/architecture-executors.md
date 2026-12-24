@@ -755,7 +755,8 @@ Why: [ADR 0042](adr/index.md#0042).
   waits with no conflicted file, at an `edit` step of a rebase once no file git tracks is
   changed (`repo.hasTrackedChanges`, set while the status has a change whose kind is not
   `untracked`: git goes on over an untracked file and keeps it untracked,
-  [ADR 0185](adr/index.md#0185)), and at a
+  [ADR 0185](adr/index.md#0185); a file resolved by hand there is such a change, which the
+  continue would add and git amend the commit stopped at with), and at a
   `git am` or a rebase that applies patches once its patch is applied. While
   it doesn't, the condition `canContinue`
   says why by a reason, `ContinueWithheld`: nothing waits, the conflicts a command left, files

@@ -751,7 +751,8 @@ from the calls the simulator hands it.
   conflicted row counting the conflicts the file's markers mark where it has any, and
   continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly
   while the repository is a rebase stopped at an `edit` step with a change of a tracked file
-  and no conflicted file (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;
+  and no file conflicted but those resolved by hand, each of which is such a change
+  (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;
   the saved state knows the current repository and names the worktree open in it (ADR 0138). No
   notice and no error view reports `Internal` or a result that was refused. A window's notice says
   "The issues were not synced: …" exactly where the world holds that it does, after every event

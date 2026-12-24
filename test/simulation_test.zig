@@ -441,6 +441,30 @@ fn expectScriptOf(gpa: Allocator, maker: *const world.Maker, script: *const S.Sc
     }
 }
 
+// A rebase stopped at an `edit` step holds a conflicted file, as a stash popped there leaves it,
+// and its markers are edited out: the file resolved by hand is a change of a tracked file, which
+// the continue would add and git would amend the commit stopped at with, so continuing is withheld
+// for the changes, and the check of the world takes it so (docs/adr/index.md#0185).
+test "a file resolved by hand at an edit stop withholds continuing for the changes" {
+    const j = try journey.Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .operation = .rebase,
+        .editing = true,
+        .changes = &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .untracked } },
+        .conflicts = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified, .marked = 0 }},
+    }) });
+    j.send(.@"conflicts.view", {});
+    const held = (try j.withheld(.@"operation.continue")).?;
+    try std.testing.expectEqual(journey.M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
+    try world_file.checkContinueAtEdit(&j.windows()[0], j.app.st(), .english, &problems);
+    for (problems.list.items) |problem| std.debug.print("{s}\n", .{problem});
+    try std.testing.expectEqual(0, problems.list.items.len);
+}
+
 // Of the world alone. A newer call of an operation replaces one in flight of its working tree, a
 // window's refresh its older one among them, and the outcome of the effect the replaced call waits
 // for reaches nobody: a view may show what the newest read of the others answered, as the core got

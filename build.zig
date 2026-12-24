@@ -178,6 +178,7 @@ pub fn build(b: *std.Build) void {
             "a change from outside spares the worktree",
             "a change from outside names the tags gone",
             "a fetch told to stop is killed",
+            "a file resolved by hand at an edit stop",
             "a read of a call another replaced",
             "the reads of a worktree moved",
             "a file's history ended over a branch",

@@ -2418,10 +2418,12 @@ fn checkPatchNotApplied(
 
 /// Continuing is withheld for the changes at an `edit` stop, in the app core's words, while the
 /// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change of a
-/// file git tracks and no file conflicted, and for that reason at no other time
+/// file git tracks and no file conflicted but those resolved by hand, and for that reason at no
+/// other time. A file resolved by hand is such a change: the continue adds it, and git amends the
+/// commit stopped at with it, as with any change added there
 /// (docs/adr/index.md#0178,
 /// docs/adr/index.md#0185).
-fn checkContinueAtEdit(
+pub fn checkContinueAtEdit(
     shown: *const Rt.OpenWindow,
     status: t.Status,
     language: t.Language,
@@ -2430,7 +2432,7 @@ fn checkContinueAtEdit(
     const tracked = for (status.changes) |change| {
         if (change.kind != .untracked) break true;
     } else false;
-    const at_edit = status.editing and tracked and status.conflicts.len == 0;
+    const at_edit = status.editing and tracked and status.unresolved() == 0;
     const changes_at_edit = M.reasonOf(.canContinue, .changesAtEditStop);
     const top = shown.top() orelse return;
     const entry: ?Rt.Withheld = for (top.withheld) |held| {

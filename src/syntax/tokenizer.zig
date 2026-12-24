@@ -187,10 +187,17 @@ pub const Lines = struct {
         l.stack = null;
     }
 
+    /// The bytes of the longest line tokenised, Visual Studio Code's bound
+    /// (`editor.maxTokenizationLineLength`): each search of a line runs to its end, and a
+    /// minified file's line of some MB would spend the deadline on a few.
+    pub const max_line = 20_000;
+
     /// Tokenises the next line, without its line break, and appends its spans to `spans`, in
-    /// order, apart, and each of a case other than the one before it where they meet. Fails as
-    /// `BadRegex` where a regex the line needs doesn't compile.
+    /// order, apart, and each of a case other than the one before it where they meet. A line
+    /// longer than `max_line` gets none, and the line after it is tokenised as after a `restart`.
+    /// Fails as `BadRegex` where a regex the line needs doesn't compile.
     pub fn next(l: *Lines, line: []const u8, spans: *std.ArrayList(Span)) !void {
+        if (line.len > max_line) return l.restart();
         _ = l.line_arena.reset(.retain_capacity);
         const la = l.line_arena.allocator();
         var is_first = false;

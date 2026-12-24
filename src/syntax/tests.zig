@@ -327,6 +327,21 @@ test "a restart forgets the rules left open, as a file's first line" {
     try std.testing.expectEqual(.keyword, spans.items[0].scope);
 }
 
+test "a line longer than max_line gets no spans, and the line after it is a file's first" {
+    const gpa = std.testing.allocator;
+    var f: Fixture = undefined;
+    try f.init(gpa);
+    defer f.deinit(gpa);
+    const long: [tokenizer.Lines.max_line + 1]u8 = @splat('1');
+    const at_most: [tokenizer.Lines.max_line]u8 = @splat('1');
+    const got = try spansOf(gpa, &f.languages, "source.t", "/* open\n" ++ long ++ "\nfn a\n" ++ at_most);
+    defer gpa.free(got);
+    try std.testing.expectEqualStrings(
+        std.fmt.comptimePrint("comment 0-7\n\nkeyword 0-2 function 3-4\nconstant 0-{d}\n", .{tokenizer.Lines.max_line}),
+        got,
+    );
+}
+
 test "a file stops being tokenised at its deadline" {
     const gpa = std.testing.allocator;
     var f: Fixture = undefined;

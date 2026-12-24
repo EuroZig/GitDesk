@@ -11,6 +11,9 @@
 //! above it, at the first blank line among them, with no rule left open, as Vim's
 //! `syntax sync minlines` does. A run that starts inside a comment or a string of more lines than
 //! that has the colours of code until it ends.
+//!
+//! A line longer than `syntax.Lines.max_line`, a minified file's, has no colours, and the
+//! tokeniser starts anew after it: it costs the budget nothing.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -528,6 +531,24 @@ test "the budget is spent on the runs in their order, and a run not reached has 
     const none = try colouredOf(a, .zero, content.items, &.{ 5000, 9000 });
     try testing.expectEqual(null, textOf(none, 5000));
     try testing.expectEqual(null, textOf(none, 9000));
+}
+
+test "a line of 5 MB is no part of the budget: the lines after it have their colours" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var content: std.ArrayList(u8) = .empty;
+    try content.appendSlice(a, "let x = 1;\n");
+    // A minified file's line.
+    while (content.items.len < 5 * 1024 * 1024) try content.appendSlice(a, "var a=\"b\",c=/d+/g;f(a,c);");
+    try content.appendSlice(a, "\nlet y = 2;\n");
+    // Tokenised, the line took some 1800 ms of the 150 the budget allows.
+    const side = try colouredOf(a, syntax_budget, content.items, &.{ 0, 1, 2 });
+    try testing.expect(isCode(side, 0));
+    try testing.expect(textOf(side, 1) != null);
+    try testing.expectEqual(0, side.spans[side.indexOf(1).?].len);
+    try testing.expectEqualStrings("let y = 2;", textOf(side, 2).?);
+    try testing.expect(isCode(side, 2));
 }
 
 test "two runs far apart are each tokenised anew" {

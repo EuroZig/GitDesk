@@ -1342,7 +1342,9 @@ Why: [ADR 0042](adr/index.md#0042).
   - `tokenizer.zig`: `Lines`, a file's lines tokenised in order, the stack of the rules open
     kept from one to the next, each line's tokens made its spans, `start`, `end` and a
     `SyntaxScope`, joined where two of a case meet; past its deadline a line fails as
-    `OutOfTime`. `restart` empties the stack, for a line in the middle of a file tokenised as
+    `OutOfTime`. A line longer than `max_line`, 20 000 bytes as Visual Studio Code's
+  `editor.maxTokenizationLineLength`, gets no spans and costs no search, and the line after it
+  is tokenised as after a `restart`. `restart` empties the stack, for a line in the middle of a file tokenised as
     though it were its first, by the same deadline. The states of the rules a line opens are
     kept until `restart`; those of a match and of a capture tokenised again last for the line
     alone. `appendSpan`, a token's span, is the step the test against vscode-textmate takes too.

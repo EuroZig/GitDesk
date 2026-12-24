@@ -179,7 +179,7 @@ pub const Asking = struct {
             if (command.stop == .asking) if (command.pending) |*pending| if (!pending.handed) {
                 pending.handed = true;
                 command.current = null;
-                return .{ .prompt = try command.promptOf(job.arena, pending.question) };
+                return .{ .prompt = try promptOf(job.arena, command.url, pending.question) };
             };
             a.changed.waitTimeout(io, &a.mutex, poll) catch |e| switch (e) {
                 error.Timeout => {},
@@ -548,26 +548,6 @@ pub const Command = struct {
         command.kept = null;
     }
 
-    /// What `question` asks, as an effect ends with it. Under `mutex`.
-    fn promptOf(command: *Command, arena_: Allocator, question: []const u8) Allocator.Error!t.GitPrompt {
-        const read = readQuestion(question);
-        if (read.username) |host| return .{ .credentials = .{ .host = try arena_.dupe(u8, host) } };
-        if (read.password) |asked| return .{ .credentials = .{
-            .host = try arena_.dupe(u8, asked.host),
-            .username = if (asked.username) |name| try arena_.dupe(u8, name) else null,
-        } };
-        if (read.passphrase) |key| return .{ .passphrase = .{ .key = try arena_.dupe(u8, key) } };
-        if (read.host) |host| {
-            const remote = if (command.url) |url| git.urlOf(url) else null;
-            return .{ .host = .{
-                .host = try arena_.dupe(u8, if (remote) |named| named.address else host.named),
-                .keyType = try arena_.dupe(u8, host.key_type),
-                .fingerprint = try arena_.dupe(u8, host.fingerprint),
-            } };
-        }
-        return .{ .other = .{ .text = try arena_.dupe(u8, question) } };
-    }
-
     /// Tells the job of the effect that waits of the progress of the work, as its own: a job of the
     /// work's effect as it is told, and another the progress of a transfer, where it tells one.
     fn forwardProgress(ptr: ?*anyopaque, _: *Job, data: M.Progress) void {
@@ -704,6 +684,38 @@ fn forgetSecret(given: t.Answer) void {
     std.crypto.secureZero(u8, @constCast(text));
 }
 
+/// What `question` asks, as an effect ends with it, of a command that talks to the remote at `url`.
+fn promptOf(arena_: Allocator, url: ?[]const u8, question: []const u8) Allocator.Error!t.GitPrompt {
+    const read = readQuestion(question);
+    if (read.username) |host| return .{ .credentials = .{ .host = try arena_.dupe(u8, host) } };
+    if (read.password) |asked| return .{ .credentials = .{
+        .host = try arena_.dupe(u8, asked.host),
+        .username = if (asked.username) |name| try arena_.dupe(u8, name) else null,
+    } };
+    if (read.passphrase) |key| return .{ .passphrase = .{ .key = try arena_.dupe(u8, key) } };
+    if (read.host) |host| return .{ .host = .{
+        .host = try arena_.dupe(u8, hostAsked(url, host.named)),
+        .keyType = try arena_.dupe(u8, host.key_type),
+        .fingerprint = try arena_.dupe(u8, host.fingerprint),
+    } };
+    return .{ .other = .{ .text = try arena_.dupe(u8, question) } };
+}
+
+/// The host ssh asks to trust, as ssh names it, `example.com` or `[example.com]:2222`: as the
+/// address of `url` writes it where that is the same host and port, and as ssh does where the
+/// question is of another, a submodule's, an `insteadOf`'s or a `HostName` of ssh's config.
+fn hostAsked(url: ?[]const u8, named: []const u8) []const u8 {
+    const remote = git.urlOf(url orelse return named) orelse return named;
+    var host = named;
+    var port: []const u8 = "22";
+    if (std.mem.startsWith(u8, named, "[")) if (std.mem.findScalar(u8, named, ']')) |end| {
+        host = named[1..end];
+        if (std.mem.startsWith(u8, named[end + 1 ..], ":")) port = named[end + 2 ..];
+    };
+    const same = std.ascii.eqlIgnoreCase(remote.host, host) and std.mem.eql(u8, remote.port orelse "22", port);
+    return if (same) remote.address else named;
+}
+
 /// What a question of git or ssh asks, as far as its words say.
 const Question = struct {
     /// `Username for 'https://example.com': `: the host, with its port.
@@ -820,4 +832,26 @@ test "a question of git or ssh is read by its words" {
     try expectEqual(null, other.password);
     try expectEqual(null, other.passphrase);
     try expectEqual(null, other.host);
+}
+
+test "a host's question names the host ssh asks about, as the remote's URL writes it where it is that host" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena_ = arena_state.allocator();
+    const question = "The authenticity of host 'other.example (203.0.113.7)' can't be established.\n" ++
+        "ED25519 key fingerprint is: SHA256:other\n" ++
+        "Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
+    // A submodule's host, asked of a clone of another.
+    const asked = (try promptOf(arena_, "git@github.com:me/app.git", question)).host;
+    try expectEqualStrings("other.example", asked.host);
+    try expectEqualStrings("SHA256:other", asked.fingerprint);
+    try expectEqualStrings("other.example", (try promptOf(arena_, null, question)).host.host);
+    try expectEqualStrings("other.example", hostAsked("ssh://git@other.example:2222/x.git", "other.example"));
+    try expectEqualStrings("[other.example]:2222", hostAsked("ssh://git@other.example/x.git", "[other.example]:2222"));
+    // The same host and port, as the URL writes them.
+    try expectEqualStrings("127.0.0.1:2222", hostAsked("ssh://git@127.0.0.1:2222/r.git", "[127.0.0.1]:2222"));
+    try expectEqualStrings("[::1]:2222", hostAsked("ssh://git@[::1]:2222/r.git", "[::1]:2222"));
+    try expectEqualStrings("GitHub.com", hostAsked("git@GitHub.com:me/app.git", "github.com"));
+    try expectEqualStrings("example.com:22", hostAsked("ssh://example.com:22/r.git", "example.com"));
 }

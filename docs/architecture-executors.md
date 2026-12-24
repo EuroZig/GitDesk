@@ -1084,8 +1084,9 @@ Why: [ADR 0042](adr/index.md#0042).
     ends: with its result, its failure, or `RemoteEnd.prompt`, the question the helper waits on,
     as a `GitPrompt`: `credentials` with the host and the username the URL names, read from
     git's question; `passphrase` with the path of the key, as much of it as ssh names;
-    `host` with the host of the URL the command talks to, and the key's type and fingerprint of
-    ssh's second line; `other` with the question's text. git stays waiting on the helper.
+    `host` with the host ssh's first line names, as the URL the command talks to writes it where
+    that is the same host and port, and the key's type and fingerprint of ssh's second line;
+    `other` with the question's text. git stays waiting on the helper.
   - **`Git.Answer`** hands the answer to the helper of its call's command, and ends as the
     command ends, the next question among the ends. To `credentials` it hands git the username
     and keeps the password for git's second question of the same host, which it answers without

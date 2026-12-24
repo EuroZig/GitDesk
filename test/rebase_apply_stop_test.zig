@@ -72,12 +72,9 @@ fn onMain(s: *Sandbox, file: []const u8, data: ?[]const u8, summary: []const u8)
     _ = try s.git(repo_name, &.{ "switch", "--quiet", "topic" });
 }
 
-/// Commits a change of the mode of `a.txt` alone, "Make a executable", and checks the file out
-/// again, so that the working tree has its mode too.
+/// Commits a change of the mode of `a.txt` alone, "Make a executable", which leaves nothing changed.
 fn makeExecutable(s: *Sandbox) !void {
-    _ = try s.git(repo_name, &.{ "update-index", "--chmod=+x", "--", "a.txt" });
-    _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "Make a executable" });
-    _ = try s.git(repo_name, &.{ "checkout", "--quiet", "--", "a.txt" });
+    try s.commitExecutable(repo_name, "a.txt", "Make a executable");
     try expectEqualStrings("", try s.git(repo_name, &.{ "status", "--porcelain" }));
 }
 
@@ -110,16 +107,14 @@ fn makeStop(s: *Sandbox, stop: Stop) ![]const u8 {
             try s.gitFails(repo_name, &.{ "rebase", "--quiet", "--apply", "main" });
             try s.write(repo_name ++ "/x.txt", "mine\n");
             // In a rebase, theirs is the commit picked.
-            _ = try s.git(repo_name, &.{ "checkout", "--quiet", "--theirs", "--", "a.txt" });
-            _ = try s.git(repo_name, &.{ "add", "--", "a.txt" });
+            try s.takeSide(repo_name, "--theirs", "a.txt");
             try s.gitFails(repo_name, &.{ "rebase", "--continue" });
         },
         .resolved_ours => {
             try s.commitFile(repo_name, "a.txt", linesWith("theirs"), "Change a on topic");
             try onMain(s, "a.txt", linesWith("ours"), "Change a on main");
             try s.gitFails(repo_name, &.{ "rebase", "--quiet", "--apply", "main" });
-            _ = try s.git(repo_name, &.{ "checkout", "--quiet", "--ours", "--", "a.txt" });
-            _ = try s.git(repo_name, &.{ "add", "--", "a.txt" });
+            try s.takeSide(repo_name, "--ours", "a.txt");
         },
     }
     try expect(try s.exists(folder));
@@ -136,7 +131,7 @@ fn yesNo(b: bool) []const u8 {
 /// what GitDesk's status says: `status:<operation> conflicts:<n> not-applied:<y|n> patch:<subject>`.
 fn describe(s: *Sandbox, repo: []const u8) ![]const u8 {
     const unmerged = try s.git(repo_name, &.{ "ls-files", "--unmerged" });
-    const index_same = (try s.gitOutput(repo_name, &.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })).code == 0;
+    const index_same = try s.indexIsHead(repo_name);
     const final = try s.read(folder ++ "/final-commit");
     const status = try s.status(repo);
     return s.arena().print(
@@ -170,7 +165,7 @@ fn terminal(s: *Sandbox, command: []const u8) ![]const u8 {
     const said = try s.arena().print("{s}{s}", .{ output.stdout, output.stderr });
     const why: []const u8 = if (output.code == 0)
         "ok"
-    else if (std.mem.find(u8, said, "No changes - did you forget to use 'git add'?") != null)
+    else if (std.mem.find(u8, said, Sandbox.no_changes) != null)
         "fails:no-changes"
     else
         said;

@@ -93,8 +93,7 @@ fn prepare(s: *Sandbox) !void {
 
 /// Resolves the conflicted `a.txt` to `side`, as a user in a terminal would.
 fn take(s: *Sandbox, side: []const u8) !void {
-    _ = try s.git(repo_name, &.{ "checkout", "--quiet", side, "--", "a.txt" });
-    _ = try s.git(repo_name, &.{ "add", "--", "a.txt" });
+    try s.takeSide(repo_name, side, "a.txt");
 }
 
 /// A prepared repository whose `git am` stopped the way `stop`.
@@ -147,11 +146,6 @@ fn unmerged(s: *Sandbox) ![]const u8 {
         try list.print(s.arena(), "{s} {s}", .{ entry[2..4], entry[at..] });
     }
     return dash(list.items);
-}
-
-/// Whether `git diff-index --cached --quiet HEAD` says the index holds what HEAD has.
-fn indexIsHead(s: *Sandbox) !bool {
-    return null == try tryGit(s, &.{ "diff-index", "--cached", "--quiet", "HEAD", "--" });
 }
 
 /// The names in `rebase-apply`, sorted, joined by commas.
@@ -218,7 +212,7 @@ fn describe(s: *Sandbox) ![]const u8 {
     const end = std.mem.findScalar(u8, final, '\n') orelse final.len;
     return s.arena().print("unmerged:{s} index:{s} files:{s} threeway:{s} at:{s}/{s} subject:{s} resolve-undo:{s}", .{
         try unmerged(s),
-        if (try indexIsHead(s)) "same" else "differs",
+        if (try s.indexIsHead(repo_name)) "same" else "differs",
         try amFiles(s),
         trimmed(try amFile(s, "threeway")),
         trimmed(try amFile(s, "next")),
@@ -239,7 +233,7 @@ fn afterCommand(s: *Sandbox, command: []const u8) ![]const u8 {
         output.stderr,
     });
     const why: []const u8 = if (failure) |cause|
-        if (std.mem.find(u8, cause, "No changes - did you forget to use 'git add'?") != null)
+        if (std.mem.find(u8, cause, Sandbox.no_changes) != null)
             "fails:no-changes"
         else if (std.mem.find(u8, cause, "You still have unmerged paths in your index.") != null)
             "fails:unmerged"
@@ -373,7 +367,7 @@ test "nothing a stop leaves tells a patch that didn't apply from one resolved to
         try makeStop(s, stop);
         const read = try std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {s} {s}", .{
             try unmerged(s),
-            if (try indexIsHead(s)) "same" else "differs",
+            if (try s.indexIsHead(repo_name)) "same" else "differs",
             try resolveUndo(s),
             if (try s.exists(am_folder ++ "/patch-merge-index")) "merge-index" else "-",
         }));
@@ -465,7 +459,7 @@ test "final-commit holds the message of the patch that stopped, before it is app
         const subject = try stopWithMessage(s, message);
         // The patch is not applied: HEAD and the index are main's.
         try expectEqualStrings("Change a on main", trimmed(try s.git(repo_name, &.{ "log", "-1", "--format=%s" })));
-        try expect(try indexIsHead(s));
+        try expect(try s.indexIsHead(repo_name));
         const final = try amFile(s, "final-commit");
         try expectEqualStrings(expected, final);
         const first = final[0..std.mem.findScalar(u8, final, '\n').?];
@@ -514,7 +508,7 @@ fn userChange(s: *Sandbox, stop: Stop, command: []const u8, change: Change) ![]c
     const mine = "the user's\n";
     try s.write(sub, mine);
     if (change == .staged_new or change == .staged_edit) _ = try s.git(repo_name, &.{ "add", "--", file });
-    const index = if (try indexIsHead(s)) "same" else "differs";
+    const index = if (try s.indexIsHead(repo_name)) "same" else "differs";
     const failure = try tryGit(s, &.{ "am", command });
     const head = try tryGit(s, &.{ "cat-file", "-e", try s.arena().print("HEAD:{s}", .{file}) }) == null;
     const at_head = if (head) try s.git(repo_name, &.{ "show", try s.arena().print("HEAD:{s}", .{file}) }) else "";

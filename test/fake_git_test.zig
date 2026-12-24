@@ -1157,7 +1157,7 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     try expectFiles(listed, (try s.call(.@"Git.StashEntryFiles", repo, .{ .sha = real })).files);
     try expectFiles(listed, (try f.call(.@"Git.StashEntryFiles", .{ .sha = faked })).files);
     // The second took the first's place (ADR 0247).
-    try expectEqual(1, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expectEqual(1, try s.stashCount("work"));
     try expectEqual(1, f.repo.git.stashes.items.len);
     // The first is gone: a pop, a drop and the restore of a file of it are refused, and run nothing
     // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
@@ -1168,7 +1168,7 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = first, .path = "b.txt" });
     try f.fails(.@"Git.StashRestoreFile", .{ .sha = first_faked, .path = "b.txt" });
     try expectEqual(1, f.repo.git.stashes.items.len);
-    try expectEqual(1, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expectEqual(1, try s.stashCount("work"));
 
     // A pop brings it back, and leaves none.
     try s.call(.@"Git.StashPop", repo, .{ .sha = real });
@@ -2504,7 +2504,7 @@ test "worktrees share commits, branches and the stash, and a branch another has 
         try inTree(f, .@"Git.Status", sandbox.readIn(fake_tree)),
     };
     for (topics) |topic| try expect(topic.branchHasStash());
-    try expectEqual(1, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expectEqual(1, try s.stashCount("work"));
     const real_topic = try revParse(s, "topic");
     const fake_topic = (try inTree(f, .@"Git.Status", sandbox.readIn(fake_tree))).commits[0].sha;
     const real_log = try s.call(.@"Git.Log", repo, .{ .from = real_topic, .offset = 0, .limit = 1 });
@@ -2809,11 +2809,7 @@ fn stopAtFirstPatch(s: *Sandbox, series: Series, next: NextPatch) ![]const u8 {
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     try s.commitFile("work", "a.txt", "theirs\n", "Change a");
     switch (next) {
-        .not_applied => {
-            _ = try s.git("work", &.{ "update-index", "--chmod=+x", "--", "o.txt" });
-            _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Make o executable" });
-            _ = try s.git("work", &.{ "checkout", "--quiet", "--", "o.txt" });
-        },
+        .not_applied => try s.commitExecutable("work", "o.txt", "Make o executable"),
         .conflicts => try s.commitFile("work", "o.txt", "theirs\n", "Change o"),
         .applies => try s.commitFile("work", "e.txt", "e\n", "Add e"),
     }

@@ -6,6 +6,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const sandbox = @import("sandbox.zig");
+const fake_issues = @import("fake_git/issues.zig");
+const remotes_that_ask = @import("remotes_that_ask.zig");
 const app_lines = @import("gitdesk_app").lines;
 const app_texts = @import("gitdesk_app").texts;
 const Sandbox = sandbox.Sandbox;
@@ -1495,7 +1497,6 @@ test "the status says which of the branches pinned the repository lacks: deleted
     const repo = try s.init("work");
     // The branch HEAD is on without a commit, which `git for-each-ref` doesn't list, is no branch
     // gone.
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try expectEqual(0, (try s.call(.@"Git.Status", null, .{
         .worktree = repo,
         .repository = repo,
@@ -1582,7 +1583,7 @@ test "a stash's files are read by its commit, its untracked ones as new, and any
     try s.write("work/only.txt", "only\n");
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try expectFiles(&.{.{ .path = "only.txt", .kind = .new }}, try branchStashFiles(s, repo));
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try s.write("work/a.txt", "a, again\n");
     _ = try s.git("work", &marked_stash_push);
@@ -1605,7 +1606,7 @@ test "a stash's files are read by its commit, its untracked ones as new, and any
     const own_files = (try s.call(.@"Git.StashEntryFiles", repo, own)).files;
     try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, own_files);
     try s.call(.@"Git.StashDrop", repo, own);
-    try expectEqual(0, try stashCount(s, "work"));
+    try expectEqual(0, try s.stashCount("work"));
 }
 
 /// A stash of the changes git tracks on `main`, as GitHub Desktop makes it, without untracked files.
@@ -1839,7 +1840,7 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     try s.write("work/a.txt", "detached\n");
     const refused = try s.expectFailure(.@"Git.StashPush", repo, {});
     try expectEqualStrings("HEAD is detached: only a branch has a stash", refused);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     // Its stashes are listed all the same, one made there by git among them, as of no branch
     // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
     _ = try s.git("work", &.{ "stash", "push", "--quiet", "-m", "Draft on a detached HEAD" });
@@ -2167,7 +2168,7 @@ test "a switch git refuses over changes stashes them, switches and restores them
     }, on_topic.changes);
     try expectEqual(0, on_topic.conflicts.len);
     // The stash made for the switch is gone; each branch keeps its own.
-    try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expectEqual(2, try s.stashCount("work"));
     try expect(on_topic.branchHasStash());
     try expectEqualStrings("topic-stash.txt", (try branchStashFiles(s, repo))[0].path);
 
@@ -2182,7 +2183,7 @@ test "a switch git refuses over changes stashes them, switches and restores them
     try expectEqualStrings("main", on_main.branch);
     try expectEqual(1, on_main.conflicts.len);
     try expectEqualStrings("a.txt", on_main.conflicts[0].path);
-    try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expectEqual(2, try s.stashCount("work"));
     try expect(on_main.branchHasStash());
     try expectEqualStrings("main-stash.txt", (try branchStashFiles(s, repo))[0].path);
 }
@@ -3227,7 +3228,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     try expect(!stopped.branchHasStash());
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
 
     // Given up: the branch is as it was, the stash still there, and the pop brings the changes back.
     try s.call(.@"Git.Abort", repo, {});
@@ -3254,7 +3255,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings("topic", continued.branch);
     try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~1"));
     try expect(continued.branchHasStash());
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const popped = try s.status(repo);
     try expect(!popped.branchHasStash());
@@ -3294,7 +3295,7 @@ test "a stash push with nothing to put away leaves refs/stash as it was, and one
     try s.write("work/a.txt", "a, changed\n");
     _ = try s.git("work", &stash_push);
     const first = try stashRef(s);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
 
     // Nothing again, with a stash there: the ref names the same commit.
     _ = try s.git("work", &stash_push);
@@ -3315,7 +3316,7 @@ test "a stash push with nothing to put away leaves refs/stash as it was, and one
     _ = try s.git("work", &stash_push);
     const second = try stashRef(s);
     try expect(!std.mem.eql(u8, first, second));
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
     try expect(!try s.exists("work/new.txt"));
 }
 
@@ -4129,16 +4130,12 @@ test "a rebase that stops at an edit step whose commit conflicts, or at a break,
 test "a git am that stops is named as such, and git am continues it, or gives up" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "base\n", "Add a");
-    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
+    const repo = try s.patchesOfTopic(&.{});
     const start = try s.revParse("work", "HEAD");
-    const patches = [_][]const u8{ "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch" };
 
     // With three-way merges, the first patch conflicts: git keeps `rebase-apply` with its mark of
     // an am, and the status names it. Resolved and continued, both patches are applied.
-    try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", topic_patches[0], topic_patches[1] });
     try expect(try s.exists("work/.git/rebase-apply/applying"));
     const stopped = try s.status(repo);
     try expectEqual(.am, stopped.operation.?);
@@ -4160,7 +4157,7 @@ test "a git am that stops is named as such, and git am continues it, or gives up
 
     // Given up, the branch is as it was, the conflict too.
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
-    try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", topic_patches[0], topic_patches[1] });
     try s.call(.@"Git.Abort", repo, {});
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
@@ -4170,25 +4167,12 @@ test "a git am that stops is named as such, and git am continues it, or gives up
     try expect(!try s.exists("work/.git/rebase-apply"));
 }
 
-/// The repository `work`, whose main conflicts with the first of the patches of its topic branch
-/// in `../patches`, `0001-Change-a-on-topic.patch`, and to which the second,
-/// `0002-Add-e-on-topic.patch`, applies. Returns its path.
+/// `Sandbox.patchesOfTopic` with `o.txt` on `main`, a file no patch touches. Its path.
 fn patchesOfTopic(s: *Sandbox) ![]const u8 {
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "base\n", "Add a");
-    try s.commitFile("work", "o.txt", "o\n", "Add o");
-    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
-    return repo;
+    return s.patchesOfTopic(&.{.{ .file = "o.txt", .data = "o\n", .summary = "Add o" }});
 }
 
-/// The commit of the branch `topic` after `Sandbox.theirs_a` whose patch applies to `main`.
-const add_e: Sandbox.Commit = .{ .file = "e.txt", .data = "e\n", .summary = "Add e on topic" };
-
-const topic_patches = [_][]const u8{
-    "../patches/0001-Change-a-on-topic.patch",
-    "../patches/0002-Add-e-on-topic.patch",
-};
+const topic_patches = Sandbox.topic_patches;
 
 /// Everything of `work` a command could change: HEAD, the index, the working tree, and the place
 /// of a `git am` in its series.
@@ -4326,18 +4310,11 @@ const Series = enum {
     }
 };
 
-/// The commit of `b.txt` on the branch `topic` after `Sandbox.theirs_a`.
-const theirs_b: Sandbox.Commit = .{ .file = "b.txt", .data = "theirs\n", .summary = "Change b on topic" };
-
 /// The repository `work` whose `series` stopped at the conflict of its first step, in `a.txt`;
 /// its path.
 fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
-    const repo = try s.init("work");
-    try s.write("work/a.txt", "base\n");
-    try s.write("work/b.txt", "base\n");
-    _ = try s.git("work", &.{ "add", "." });
-    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
     if (series == .revert) {
+        const repo = try s.aAndB();
         try s.commitFile("work", "a.txt", "reverted\n", "Change a");
         try s.commitFile("work", "b.txt", "reverted\n", "Change b");
         try s.write("work/a.txt", "ours\n");
@@ -4346,24 +4323,17 @@ fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
         try s.gitFails("work", &.{ "revert", "--no-edit", "HEAD~2", "HEAD~1" });
         return repo;
     }
-    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, theirs_b }, &.{});
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
-    try s.write("work/a.txt", "ours\n");
-    try s.write("work/b.txt", "ours\n");
-    _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });
+    const repo = try s.seriesOfTopic();
     switch (series) {
         .rebase_merge, .rebase_apply => {
             _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
             const backend = if (series == .rebase_merge) "--merge" else "--apply";
             try s.gitFails("work", &.{ "rebase", "--quiet", backend, "main" });
         },
-        .am => try s.gitFails("work", &.{
-            "am",
-            "--quiet",
-            "--3way",
-            "../patches/0001-Change-a-on-topic.patch",
-            "../patches/0002-Change-b-on-topic.patch",
-        }),
+        .am => {
+            const patches = Sandbox.series_patches;
+            try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
+        },
         .cherry_pick => try s.gitFails("work", &.{ "cherry-pick", "topic~1", "topic" }),
         .revert => unreachable,
     }
@@ -4689,14 +4659,10 @@ test "a continue is done where it goes past its step, and fails with git's words
 /// its path. The stop is resolved and added where `resolved`, and thrown away by a hard reset,
 /// which leaves none picked, where not.
 fn stopBeforeCleanStep(s: *Sandbox, series: Series, resolved: bool) ![]const u8 {
-    const repo = try s.init("work");
-    try s.write("work/a.txt", "base\n");
-    try s.write("work/b.txt", "base\n");
-    _ = try s.git("work", &.{ "add", "." });
-    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
+    const repo = try s.aAndB();
     switch (series) {
         .cherry_pick => {
-            try s.diverge("work", "topic", &.{ Sandbox.theirs_a, theirs_b }, &.{Sandbox.ours_a});
+            try s.diverge("work", "topic", &.{ Sandbox.theirs_a, Sandbox.theirs_b }, &.{Sandbox.ours_a});
             try s.gitFails("work", &.{ "cherry-pick", "topic~1", "topic" });
         },
         .revert => {
@@ -5454,8 +5420,7 @@ test "fetch, pull and push report the progress git prints" {
 
     // Someone else pushes: a fetch receives the commit, a pull merges it.
     _ = try s.git("other", &.{ "pull", "--quiet", "--no-rebase", "origin", "main" });
-    try s.commitFile("other", "c.txt", "c\n", "Add c");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{.{ .file = "c.txt", .data = "c\n", .summary = "Add c" }});
     const fetch = s.job(.@"Git.Fetch", repo, main);
     try s.runJob(.@"Git.Fetch", fetch);
     const fetched = try s.status(repo);
@@ -5468,8 +5433,7 @@ test "fetch, pull and push report the progress git prints" {
     try expectEqual(.@"Git.PushRejected", s.failure.?.name);
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard", "HEAD~1" });
 
-    try s.commitFile("other", "d.txt", "d\n", "Add d");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{.{ .file = "d.txt", .data = "d\n", .summary = "Add d" }});
     const pull = s.job(.@"Git.Pull", repo, main);
     try s.runJob(.@"Git.Pull", pull);
     const pulled = try s.status(repo);
@@ -5489,8 +5453,7 @@ test "a pull that stops at a conflict fails, and the status it left has the conf
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
-    try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{.{ .file = "a.txt", .data = "theirs\n", .summary = "Theirs" }});
     try s.commitFile("work", "a.txt", "ours\n", "Ours");
 
     const cause = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "main" });
@@ -5758,7 +5721,7 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
     try expectEqual(1, popped.conflicts.len);
     try expectEqualStrings("a.txt", popped.conflicts[0].path);
     try expect(!popped.branchHasStash());
-    try expectEqual(0, try stashCount(s, "work"));
+    try expectEqual(0, try s.stashCount("work"));
     try expectChanges(&.{
         .{ .path = "b.txt", .kind = .modified },
         .{ .path = "c.txt", .kind = .modified },
@@ -6137,11 +6100,6 @@ test "a git that is not at the path the settings name is not found" {
 
 // ---- the stash and tags ----
 
-/// How many stashes the repository `name` has.
-fn stashCount(s: *Sandbox, name: []const u8) !usize {
-    return std.mem.count(u8, try s.git(name, &.{ "stash", "list" }), "\n");
-}
-
 /// The tags of the repository `name`, one a line, sorted by name.
 fn tagList(s: *Sandbox, name: []const u8) ![]const u8 {
     return s.git(name, &.{ "tag", "--list" });
@@ -6182,7 +6140,7 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     // Without a change, stashing makes no stash, and says so (ADR 0218).
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try expectEqual(null, (try s.call(.@"Git.StashPush", repo, {})).made);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
 
     // Dropped, the changes are gone; a drop of a stash that is gone fails, and drops nothing
     // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
@@ -6193,13 +6151,13 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expectEqual(0, dropped.changes.len);
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
     _ = try s.expectFailure(.@"Git.StashDrop", repo, dropping);
-    try expectEqual(0, try stashCount(s, "work"));
+    try expectEqual(0, try s.stashCount("work"));
     // A stash is dropped by its commit on a detached HEAD too, which marks none.
     try s.write("work/a.txt", "a, kept\n");
     const kept = (try s.call(.@"Git.StashPush", repo, {})).made.?;
     _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
     try s.call(.@"Git.StashDrop", repo, .{ .sha = kept });
-    try expectEqual(0, try stashCount(s, "work"));
+    try expectEqual(0, try s.stashCount("work"));
 }
 
 test "a stash of one file leaves the others, and one file of a stash is brought back with the stash kept" {
@@ -6220,7 +6178,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made != null);
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
     try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"new [1].txt"} })).made != null);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     const stashed = try s.status(repo);
     try expect(stashed.branchHasStash());
     try expect(!try s.exists("work/new [1].txt"));
@@ -6235,7 +6193,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     // The file git didn't track comes back, and the stash stays; again, the file is in the way.
     try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
     try expectSays(twice, "already exists in working directory");
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
@@ -6252,7 +6210,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
     try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     // A file the stash doesn't hold is refused, and so is a stash that is gone.
     _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "b.txt" });
     _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
@@ -6260,7 +6218,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     // A file git knows with no change makes no stash.
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
     try expectEqual(null, (try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
 }
 
 test "a stash of some files leaves the others" {
@@ -6288,7 +6246,7 @@ test "a stash of some files leaves the others" {
 
     const some: []const []const u8 = &.{ "a.txt", "b.txt", "c*.txt", "gone.txt", "new [1].txt", "dir/deep.txt" };
     try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = some })).made != null);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
     try expectEqualStrings("c\n", try s.read("work/c*.txt"));
@@ -6668,7 +6626,7 @@ test "git keeps the branch a stash names in its message, by place, and a commit 
     try expectEqualStrings("second\n", try s.read("work/a.txt"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
     _ = try s.git("work", &.{ "stash", "drop", "--quiet", "refs/stash@{2}" });
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
 
     // A rename leaves the message as it was. The stash's commit made again with the tree and the
     // parents it has and a message of the new name, then stored, is the newest with that message.
@@ -6694,7 +6652,7 @@ test "git keeps the branch a stash names in its message, by place, and a commit 
     try expect(std.mem.startsWith(u8, after, "refs/stash@{0}\t"));
     try expectSays(after, "\t" ++ moved ++ "\n");
     try expect(std.mem.find(u8, after, "<main>") == null);
-    try expectEqual(3, try stashCount(s, "work"));
+    try expectEqual(3, try s.stashCount("work"));
     // The stash made again pops as the one it was made from.
     _ = try s.git("work", &.{ "stash", "pop", "--quiet", "refs/stash@{0}" });
     try expectEqualStrings("renamed\n", try s.read("work/a.txt"));
@@ -6772,7 +6730,7 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     try expectSays(refused.stderr, "would be overwritten by merge");
     try expectEqualStrings(kept, refused.stdout);
     try expectEqualStrings("edited\n", try s.read("work/a.txt"));
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
 
     // An untracked file in the way: the tracked changes are applied, the untracked file is not, and
@@ -6787,7 +6745,7 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     try expectSays(in_way.stderr, "could not restore untracked files from stash");
     try expectEqualStrings("b, stashed\n", try s.read("work/b.txt"));
     try expectEqualStrings("in the way\n", try s.read("work/new.txt"));
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
     try s.remove("work/new.txt");
     _ = try s.git("work", &.{ "stash", "drop", "--quiet", "refs/stash@{0}" });
@@ -6801,10 +6759,10 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     try expectEqual(1, conflicted.code);
     try expectEqualStrings("", conflicted.stderr);
     try expectEqualStrings(kept, conflicted.stdout);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     try expectEqualStrings("UU a.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
     _ = try s.git("work", &.{ "stash", "drop", "--quiet", "refs/stash@{0}" });
-    try expectEqual(0, try stashCount(s, "work"));
+    try expectEqual(0, try s.stashCount("work"));
     try expectEqualStrings("UU a.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
 }
 
@@ -6821,10 +6779,10 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     try expectSays(try stashLines(s), "\tOn main: !!GitHub_Desktop<main>\n");
     try s.write("work/a.txt", "second\n");
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     // Nothing to put away: no stash is made, and the branch's stays.
     try expectEqual(null, (try s.call(.@"Git.StashPush", repo, {})).made);
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
 
     // topic has none; its own lies above main's, with one of the user's own above both.
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
@@ -6834,7 +6792,7 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.write("work/a.txt", "mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
-    try expectEqual(3, try stashCount(s, "work"));
+    try expectEqual(3, try s.stashCount("work"));
     try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, try branchStashFiles(s, repo));
 
     // Back on main, its stash below the others is popped by its place; the others stay.
@@ -6843,16 +6801,16 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expectEqualStrings("second\n", try s.read("work/a.txt"));
     try expect(!(try s.status(repo)).branchHasStash());
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
     _ = try s.expectFailure(.@"Git.StashDrop", repo, try branchStash(s, repo));
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
 
     // topic's is dropped by its place below the user's own, which stays.
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
     try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try expect(!(try s.status(repo)).branchHasStash());
-    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqual(1, try s.stashCount("work"));
     try expectSays(try stashLines(s), "WIP on topic");
 }
 
@@ -6875,7 +6833,7 @@ test "a renamed branch takes its stash along, and a deleted one leaves it" {
     var first = std.mem.splitScalar(u8, lines, '\n');
     try expect(std.mem.endsWith(u8, first.next().?, "\tOn feature: !!GitHub_Desktop<feature>"));
     try expect(std.mem.find(u8, lines, "<topic>") == null);
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
     const renamed = try s.status(repo);
     try expect(renamed.branchHasStash());
     try expectFiles(&.{
@@ -6891,9 +6849,9 @@ test "a renamed branch takes its stash along, and a deleted one leaves it" {
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.call(.@"Git.BranchRename", repo, .{ .branch = "main", .name = "trunk" });
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
     try s.call(.@"Git.BranchDelete", repo, .{ .branch = "feature", .deleteRemote = false });
-    try expectEqual(2, try stashCount(s, "work"));
+    try expectEqual(2, try s.stashCount("work"));
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "feature" });
     try expect((try s.status(repo)).branchHasStash());
 }
@@ -7542,7 +7500,7 @@ test "the repository settings show the key ssh resolves for origin, and write th
     // key with no private one beside it.
     const own = try s.path("home/.ssh/id_ed25519");
     const work = try s.path("home/.ssh/ada's work");
-    for ([_][]const u8{ own, work }) |file| try @import("remotes_that_ask.zig").makeKey(s, file, "");
+    for ([_][]const u8{ own, work }) |file| try remotes_that_ask.makeKey(s, file, "");
     try s.write("home/.ssh/lone.pub", try s.read("home/.ssh/id_ed25519.pub"));
     // No origin, and one over HTTPS: no connection over SSH.
     var read = try s.call(.@"Git.RepositorySettings", repo, {});
@@ -7619,7 +7577,7 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     // A key of SSH, made in the sandbox's home, with no passphrase: no gpg is needed.
     try s.write("home/.ssh/config", "");
     const key_file = try s.path("home/.ssh/id_ed25519");
-    try @import("remotes_that_ask.zig").makeKey(s, key_file, "");
+    try remotes_that_ask.makeKey(s, key_file, "");
     const public = try std.mem.concat(s.arena(), u8, &.{ key_file, ".pub" });
     const keys = (try s.call(.@"Git.SigningKeys", null, {})).keys;
     var listed: ?t.SigningKey = null;
@@ -7789,7 +7747,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
 
     try s.writeIssues(repo);
     const read = try s.call(.@"Git.Issues", repo, {});
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     // As `git issue ls` lists them: the newest first, Ada's, then Grace's, and by id where two
     // were made in the same second; each with the short id the library gives it.
     const order = [_][]const u8{ ids[0], ids[2], ids[4], ids[1], ids[3] };
@@ -7917,7 +7875,7 @@ test "a milestone that waits for others is read after them, blocked while one of
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    try s.writeIssuesWith(repo, @import("fake_git/issues.zig").writeWaiting);
+    try s.writeIssuesWith(repo, fake_issues.writeWaiting);
     const read = try s.call(.@"Git.Issues", repo, {});
     // As `git issue milestone ls` lists them: by their names, each after those it waits for.
     var names: [4][]const u8 = undefined;
@@ -7942,7 +7900,7 @@ test "a milestone is made to wait for another and stops, and one that waits for 
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    try s.writeIssuesWith(repo, @import("fake_git/issues.zig").writeWaiting);
+    try s.writeIssuesWith(repo, fake_issues.writeWaiting);
     const before = try s.call(.@"Git.Issues", repo, {});
     const design, const pipeline, const launch, const polish = before.milestones[0..4].*;
     // Polish waits for Launch too, which waits for Pipeline: it is listed after Launch, blocked.
@@ -8072,7 +8030,7 @@ test "a sync of the issues pushes them to the remote, and merges what another cl
     const work = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     const other = try s.path("other");
     try s.writeIssues(work);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     try expectEqual(ids.len, (try s.call(.@"Git.Issues", work, {})).notPushed);
 
     // Pushed to origin, the remote a fetch of main uses: none is left to push.
@@ -8131,7 +8089,7 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const before = try s.call(.@"Git.Issues", repo, {});
     const next = before.milestones[1];
     const made = try s.call(.@"Git.CreateIssue", repo, .{
@@ -8192,7 +8150,7 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const rows = ids[1];
     const edits = [_]t.IssueChange{
         .{ .title = "Every issue is a row" },
@@ -8248,7 +8206,7 @@ test "a comment on an issue is written as it was typed, and an issue is closed a
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const milestone = ids[3];
     try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .comment = "Seen.\n\nTwice." } });
     try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .state = .closed } });
@@ -8279,7 +8237,7 @@ test "an issue closed by HEAD is closed with the sha of HEAD's commit as its Fix
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const issueOf = struct {
         fn of(read: t.Issues, id: []const u8) !t.Issue {
             for (read.issues) |each| if (std.mem.eql(u8, each.id, id)) return each;
@@ -8315,7 +8273,7 @@ test "an issue's rank is read as git-native-issuez writes it, and none where it 
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     for ((try s.call(.@"Git.Issues", repo, {})).issues) |issue| try expectEqual(null, issue.rank);
     // A commit of the issue's history whose trailer gives it a key, as `git issue edit --rank` writes.
     for ([_][2][]const u8{ .{ ids[0], "i" }, .{ ids[1], "i0" } }) |each| {
@@ -8338,7 +8296,7 @@ test "an issue's priority is read where it is one of the four levels, and when i
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     // Written in one commit, with its priority, it changed last as it was written; one closed after
     // it was written changed then.
     const before = try s.call(.@"Git.Issues", repo, {});
@@ -8374,7 +8332,7 @@ test "an issue moved in its column is placed before or after another, or last, w
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     // Of the backlog, the first state of git's config: the sub-issue, then two new ones.
     const rows = ids[1];
     const first = (try s.call(.@"Git.CreateIssue", repo, .{ .title = "First" })).id;
@@ -8426,7 +8384,7 @@ test "an issue moved to another state takes its state and its place there, and o
     defer s.destroy();
     const repo = try s.init("work");
     try s.writeIssues(repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const rows = ids[1];
     const list = ids[0];
     const milestone = ids[3];
@@ -8541,7 +8499,7 @@ test "a workflow state renamed moves its issues, those that name none in the fir
     try s.writeIssues(repo);
     // The example's git config names the states, which the file can't override.
     _ = try s.git("work", &.{ "config", "--unset", "issue.workflowStates" });
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const list = ids[0]; // in-progress
     const rows = ids[1]; // none: the first, backlog
     const milestone = ids[3]; // review
@@ -10118,10 +10076,7 @@ test "a command that talks to a remote whose folder is gone is Remote.Failed" {
 test "a pull is a fetch, then a merge: the merge another git's lock fails comes after the fetch" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
-    try s.commitFile("other", "b.txt", "b\n", "Second");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Third");
+    const repo = try s.divergedFromOrigin();
 
     try s.write("work/.git/index.lock", "");
     _ = try s.expectError(.@"Git.Pull", .@"Repository.Locked", repo, .{ .branch = "main" });
@@ -10148,10 +10103,7 @@ test "a pull is a fetch, then a merge: the merge another git's lock fails comes 
 test "a pull rebases where git's config asks for it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
-    try s.commitFile("other", "b.txt", "b\n", "Second");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Third");
+    const repo = try s.divergedFromOrigin();
     _ = try s.git("work", &.{ "config", "pull.rebase", "true" });
     try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
     const rebased = try s.status(repo);
@@ -10198,9 +10150,10 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
         .{ .file = "u.txt", .data = "u\n", .summary = "Untouched" },
     });
     // A fast-forward: theirs changes a.txt and adds dir/b.txt.
-    try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
-    try s.commitFile("other", "dir/b.txt", "b\n", "Add b");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{
+        .{ .file = "a.txt", .data = "theirs\n", .summary = "Theirs" },
+        .{ .file = "dir/b.txt", .data = "b\n", .summary = "Add b" },
+    });
 
     // A change of a file the merge writes, an untracked file where it writes a folder, and a change in
     // the index of a file it doesn't write, which a fast-forward carries.
@@ -10225,8 +10178,7 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
 
     // A merge that writes a commit is refused over any change in the index, and a change of a file
     // it doesn't write is not in its way.
-    try s.commitFile("other", "a.txt", "again\n", "Again");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{.{ .file = "a.txt", .data = "again\n", .summary = "Again" }});
     _ = try s.git("work", &.{ "commit", "--quiet", "--message", "Ours" });
     try s.write("work/u.txt", "staged again\n");
     _ = try s.git("work", &.{ "add", "u.txt" });
@@ -10241,8 +10193,7 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
 
     // Stashed first, as GitDesk's pull over changes in the way does, it merges; the change comes
     // back over what the merge wrote at its path, as a conflict.
-    try s.commitFile("other", "a.txt", "last\n", "Last");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.pushFromOther(&.{.{ .file = "a.txt", .data = "last\n", .summary = "Last" }});
     try s.write("work/a.txt", "mine again\n");
     const again = try pullInTheWay(s, repo);
     try expectEqual(1, again.len);
@@ -10257,10 +10208,7 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
 test "the status says a pull rebases as the branch's config, else pull.rebase, says, and git refuses it over changes" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
-    try s.commitFile("other", "b.txt", "b\n", "Second");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Third");
+    const repo = try s.divergedFromOrigin();
     try expect(!(try s.status(repo)).pullRebases); // git's config says nothing: a merge
 
     // The branch's own key wins over pull.rebase, either way, as git reads them.
@@ -10398,21 +10346,22 @@ test "files: the blame names the commit that last changed each line, with its au
 
 // ---- submodules ----
 
-/// The global config of the sandbox, with git's `file` protocol allowed for submodules, which
-/// git refuses by default since 2.38.1: the submodules of the tests are folders of the sandbox.
-fn allowLocalSubmodules(s: *Sandbox) !void {
+/// The repository `core` of one commit, "Core one", to be a submodule; that commit. The global
+/// config of the sandbox allows git's `file` protocol for submodules, which git refuses by default
+/// since 2.38.1: the submodules of the tests are folders of the sandbox.
+fn coreSubmodule(s: *Sandbox) ![]const u8 {
     const before = try s.readOrEmpty(sandbox.global_config);
     const allowed = try std.mem.concat(s.arena(), u8, &.{ before, "\n[protocol \"file\"]\n\tallow = always\n" });
     try s.write(sandbox.global_config, allowed);
+    _ = try s.init("core");
+    try s.commitFile("core", "core.txt", "one\n", "Core one");
+    return s.revParse("core", "HEAD");
 }
 
 test "the status lists the submodules with their state, and a clone, a switch and a pull bring them along" {
     const s = try Sandbox.create();
     defer s.destroy();
-    try allowLocalSubmodules(s);
-    _ = try s.init("core");
-    try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try s.revParse("core", "HEAD");
+    const first = try coreSubmodule(s);
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     // Without a `.gitmodules` the status lists none.
     try expectEqual(0, (try s.status(repo)).submodules.len);
@@ -10488,10 +10437,7 @@ test "the status lists the submodules with their state, and a clone, a switch an
 test "a submodule update clones one not initialized, and a submodule is removed and added again" {
     const s = try Sandbox.create();
     defer s.destroy();
-    try allowLocalSubmodules(s);
-    _ = try s.init("core");
-    try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try s.revParse("core", "HEAD");
+    const first = try coreSubmodule(s);
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
@@ -10537,10 +10483,7 @@ test "a submodule update clones one not initialized, and a submodule is removed 
 test "discarding a submodule's change checks out the commit recorded in it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    try allowLocalSubmodules(s);
-    _ = try s.init("core");
-    try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try s.revParse("core", "HEAD");
+    const first = try coreSubmodule(s);
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "First");
     _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
@@ -10778,7 +10721,6 @@ test "stacked branches: a branch made on another is stacked on it, and the statu
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "a.txt", "a\n", "First");
     try s.call(.@"Git.Branch", repo, .{ .name = "feature/api", .parent = "main" });
     try expectEqualStrings("main", (try configValue(s, "work", "branch.feature/api.gitdeskParent")).?);
@@ -10830,7 +10772,6 @@ test "stacked branches: Parent Branch keeps the base where it is in the branch's
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "a.txt", "a\n", "First");
     try s.call(.@"Git.Branch", repo, .{ .name = "feature/api", .parent = "main" });
     _ = try s.git("work", &.{ "switch", "--quiet", "feature/api" });
@@ -10872,7 +10813,6 @@ test "stacked branches: a key of a branch's own in git's config goes with it as 
     const s = try Sandbox.create();
     defer s.destroy();
     _ = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "a.txt", "a\n", "First");
     _ = try s.git("work", &.{ "branch", "feature" });
     _ = try s.git("work", &.{ "branch", "child", "feature" });
@@ -10906,7 +10846,6 @@ test "stacked branches: rebase --update-refs moves the branches of a line onto t
     const s = try Sandbox.create();
     defer s.destroy();
     _ = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "base.txt", "base\n", "Base");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "a" });
     try s.commitFile("work", "a.txt", "a\n", "A");
@@ -10938,7 +10877,6 @@ test "stacked branches: after its parent is squashed into the trunk, a stack res
     const s = try Sandbox.create();
     defer s.destroy();
     _ = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "x.txt", "0\n", "Base");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "a" });
     try s.commitFile("work", "x.txt", "1\n", "A1");
@@ -10980,7 +10918,6 @@ test "stacked branches: a restack aborted on a conflict leaves every branch of i
     const s = try Sandbox.create();
     defer s.destroy();
     _ = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "x.txt", "0\n", "Base");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "b" });
     try s.commitFile("work", "y.txt", "y\n", "B");
@@ -11025,7 +10962,6 @@ test "stacked branches: Restack brings a line onto its parents, keeps where each
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "x.txt", "0\n", "Base");
     try s.call(.@"Git.Branch", repo, .{ .name = "a", .parent = "main" });
     _ = try s.git("work", &.{ "switch", "--quiet", "a" });
@@ -11062,7 +10998,6 @@ test "stacked branches: a restack stopped at a conflict and aborted leaves every
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "x.txt", "0\n", "Base");
     try s.call(.@"Git.Branch", repo, .{ .name = "b", .parent = "main" });
     _ = try s.git("work", &.{ "switch", "--quiet", "b" });
@@ -11093,11 +11028,19 @@ test "stacked branches: a restack stopped at a conflict and aborted leaves every
 
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
 
+/// The repository `work` of one commit, "First", set up for git-flow with `main` and `develop`
+/// and git-flow's prefixes, with no prefix of a version's tag; its path.
+fn gitFlowRepo(s: *Sandbox) ![]const u8 {
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    return repo;
+}
+
 test "git-flow: Set Up writes git-flow's keys and makes develop, the status reads them, Start keeps a base" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "a.txt", "a\n", "First");
     try expectEqual(null, (try s.status(repo)).gitFlow);
 
@@ -11142,10 +11085,7 @@ test "git-flow: Set Up writes git-flow's keys and makes develop, the status read
 test "git-flow: Finish fast-forwards a feature of one commit, merges another, deletes it; Rename keeps a base" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
-    try s.commitFile("work", "a.txt", "a\n", "First");
-    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    const repo = try gitFlowRepo(s);
     try s.call(.@"Git.Branch", repo, .{ .name = "feature/one", .from = "develop", .gitFlow = true });
     try s.call(.@"Git.Branch", repo, .{
         .name = "feature/two",
@@ -11191,10 +11131,7 @@ test "git-flow: Finish fast-forwards a feature of one commit, merges another, de
 test "git-flow: a Finish stopped by a conflict waits as a merge, the next deletes the branch; Delete forgets" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
-    try s.commitFile("work", "a.txt", "a\n", "First");
-    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    const repo = try gitFlowRepo(s);
     try s.call(.@"Git.Branch", repo, .{ .name = "bugfix/crash", .from = "develop", .gitFlow = true });
     try s.call(.@"Git.Branch", repo, .{ .name = "feature/gone", .from = "develop", .gitFlow = true });
     _ = try s.git("work", &.{ "switch", "--quiet", "bugfix/crash" });
@@ -11225,7 +11162,6 @@ test "git-flow: a release's Finish merges into main with a merge commit, tags it
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
     try s.commitFile("work", "a.txt", "a\n", "First");
     const prefixes: t.GitFlowPrefixes = .{ .versionTag = "v" };
     try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = prefixes });
@@ -11255,10 +11191,7 @@ test "git-flow: a release's Finish merges into main with a merge commit, tags it
 test "git-flow: a hotfix's Finish stopped merging its tag into develop goes on past the tag once committed" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
-    try s.commitFile("work", "a.txt", "a\n", "First");
-    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    const repo = try gitFlowRepo(s);
     try s.call(.@"Git.Branch", repo, .{ .name = "hotfix/1.4.1", .from = "main", .gitFlow = true });
     _ = try s.git("work", &.{ "switch", "--quiet", "hotfix/1.4.1" });
     try s.commitFile("work", "a.txt", "hot\n", "Fix");

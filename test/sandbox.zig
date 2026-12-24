@@ -409,6 +409,12 @@ pub const Sandbox = struct {
         return trimmed(sha);
     }
 
+    /// How many entries the stash of the repository in the folder `sub` holds, as `git stash list`
+    /// lists them.
+    pub fn stashCount(s: *Sandbox, sub: []const u8) !usize {
+        return std.mem.count(u8, try s.git(sub, &.{ "stash", "list" }), "\n");
+    }
+
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
         var run = try s.runIn(sub);
@@ -455,6 +461,31 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
+    /// Commits a change of the mode of the file `file` of the repository `name` alone, which makes
+    /// it executable, with `summary`, and checks the file out again, so that the working tree has
+    /// its mode too.
+    pub fn commitExecutable(s: *Sandbox, name: []const u8, file: []const u8, summary: []const u8) !void {
+        _ = try s.git(name, &.{ "update-index", "--chmod=+x", "--", file });
+        _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
+        _ = try s.git(name, &.{ "checkout", "--quiet", "--", file });
+    }
+
+    /// Resolves the conflicted file `file` of the repository `name` to `side`, `--ours` or
+    /// `--theirs`, as a person in a terminal would: checked out as that side has it, and added.
+    pub fn takeSide(s: *Sandbox, name: []const u8, side: []const u8, file: []const u8) !void {
+        _ = try s.git(name, &.{ "checkout", "--quiet", side, "--", file });
+        _ = try s.git(name, &.{ "add", "--", file });
+    }
+
+    /// Whether `git diff-index --cached --quiet HEAD` says the index of the repository `name` holds
+    /// what HEAD has.
+    pub fn indexIsHead(s: *Sandbox, name: []const u8) !bool {
+        return null == try s.tryGit(name, &.{ "diff-index", "--cached", "--quiet", "HEAD", "--" });
+    }
+
+    /// What git says where a `git am --continue` or a `git rebase --continue` would commit nothing.
+    pub const no_changes = "No changes - did you forget to use 'git add'?";
+
     /// Makes the branch `branch` of the repository `name` from its HEAD with the commits `theirs`,
     /// then switches back to `main` and makes the commits `ours` there.
     pub fn diverge(
@@ -495,6 +526,65 @@ pub const Sandbox = struct {
     /// The commits of `a.txt` on the branch `topic` and on `main` whose merge conflicts, for `diverge`.
     pub const theirs_a: Commit = .{ .file = "a.txt", .data = "theirs\n", .summary = "Change a on topic" };
     pub const ours_a: Commit = .{ .file = "a.txt", .data = "ours\n", .summary = "Change a on main" };
+    /// The commit of the branch `topic` after `theirs_a` whose patch applies to `main`.
+    pub const add_e: Commit = .{ .file = "e.txt", .data = "e\n", .summary = "Add e on topic" };
+    /// The commit of `b.txt` on the branch `topic` after `theirs_a`.
+    pub const theirs_b: Commit = .{ .file = "b.txt", .data = "theirs\n", .summary = "Change b on topic" };
+
+    /// The patches of `theirs_a` and `add_e` that `patchesOfTopic` writes, as `work` names them.
+    pub const topic_patches = [_][]const u8{
+        "../patches/0001-Change-a-on-topic.patch",
+        "../patches/0002-Add-e-on-topic.patch",
+    };
+    /// The patches of `theirs_a` and `theirs_b` that `seriesOfTopic` writes, as `work` names them.
+    pub const series_patches = [_][]const u8{
+        "../patches/0001-Change-a-on-topic.patch",
+        "../patches/0002-Change-b-on-topic.patch",
+    };
+
+    /// Writes the patches of the last `count` commits of the branch `topic` of the repository `work`
+    /// into the folder `patches` beside it, named as `git format-patch` names them.
+    pub fn formatTopic(s: *Sandbox, comptime count: u8) !void {
+        const range = std.fmt.comptimePrint("topic~{d}..topic", .{count});
+        _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", range });
+    }
+
+    /// The repository `work`, whose `main` conflicts with the first of the patches of its branch
+    /// `topic`, `topic_patches`, and to which the second applies: `a.txt` is committed as "Add a",
+    /// then `base` on `main`, then `theirs_a` and `add_e` on `topic` and `ours_a` on `main`. Its
+    /// path.
+    pub fn patchesOfTopic(s: *Sandbox, base: []const Commit) ![]const u8 {
+        const repo = try s.init("work");
+        try s.commitFile("work", "a.txt", "base\n", "Add a");
+        for (base) |made| try s.commitFile("work", made.file, made.data, made.summary);
+        try s.diverge("work", "topic", &.{ theirs_a, add_e }, &.{ours_a});
+        try s.formatTopic(2);
+        return repo;
+    }
+
+    /// The repository `work` of one commit, "Add a and b", of `a.txt` and `b.txt` that hold `base`.
+    /// Its path.
+    pub fn aAndB(s: *Sandbox) ![]const u8 {
+        const repo = try s.init("work");
+        try s.write("work/a.txt", "base\n");
+        try s.write("work/b.txt", "base\n");
+        _ = try s.git("work", &.{ "add", "." });
+        _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
+        return repo;
+    }
+
+    /// The repository `work`, whose `main` conflicts with each of the patches of its branch `topic`,
+    /// `series_patches`: `aAndB`, then `theirs_a` and `theirs_b` on `topic`, and both files changed
+    /// on `main` by one commit. Its path.
+    pub fn seriesOfTopic(s: *Sandbox) ![]const u8 {
+        const repo = try s.aAndB();
+        try s.diverge("work", "topic", &.{ theirs_a, theirs_b }, &.{});
+        try s.formatTopic(2);
+        try s.write("work/a.txt", "ours\n");
+        try s.write("work/b.txt", "ours\n");
+        _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });
+        return repo;
+    }
 
     /// A remote and two clones of it: the bare repository `origin.git`; its clone `other`, which
     /// makes `commits` and pushes `main`; and its clone `work` after that push, to work in. Each
@@ -509,6 +599,21 @@ pub const Sandbox = struct {
         _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
         try s.identify("work");
         return s.path("work");
+    }
+
+    /// Makes `commits` in the clone `other` of `originAndClones` and pushes its `main`.
+    pub fn pushFromOther(s: *Sandbox, commits: []const Commit) !void {
+        for (commits) |made| try s.commitFile("other", made.file, made.data, made.summary);
+        _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    }
+
+    /// `originAndClones` with `main` diverged: `origin` holds "First" and then "Second", which
+    /// `work` lacks, and `work` "First" and then "Third". The path of `work`.
+    pub fn divergedFromOrigin(s: *Sandbox) ![]const u8 {
+        const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+        try s.pushFromOther(&.{.{ .file = "b.txt", .data = "b\n", .summary = "Second" }});
+        try s.commitFile("work", "c.txt", "c\n", "Third");
+        return repo;
     }
 
     /// A job of the effect `effect` with `request`, in a call whose subject

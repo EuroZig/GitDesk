@@ -434,6 +434,12 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
                 .defaultBranch => forms.sanitizeRef(a, value),
                 else => value,
             };
+            // A text field left shows what is saved of it: "my trunk" as my-trunk. An edit of the
+            // form frees what it held, `value` with it, so what is shown is copied first.
+            const shown: ?[]const u8 = if (comptime @TypeOf(value) != []const u8) null else if (eql(normal, value))
+                null
+            else
+                must(a.dupe(u8, normal));
             // The name and the text are of the commit template selected, which the list of them
             // takes (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
             switch (f) {
@@ -448,11 +454,10 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
                 .groupName => app.shared.renameGroup(normal),
                 else => app.shared.apply(f, normal),
             }
-            // A text field left shows what is saved of it: "my trunk" as my-trunk.
-            if (comptime @TypeOf(value) == []const u8) if (!eql(normal, value)) {
-                var shown: t.AppSettingsFields = .{};
-                @field(shown, name) = normal;
-                app.forms.edit(.AppSettingsDialog, shown);
+            if (comptime @TypeOf(value) == []const u8) if (shown) |saved| {
+                var fields: t.AppSettingsFields = .{};
+                @field(fields, name) = saved;
+                app.forms.edit(.AppSettingsDialog, fields);
             };
         },
     }

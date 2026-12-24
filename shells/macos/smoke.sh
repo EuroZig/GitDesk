@@ -11015,7 +11015,10 @@ open_repo
 # the core names, which no browser opens under the script: the script answers it as opened, and as
 # refused by the system, which the core words in an alert of the app, a sheet of the window in
 # front, else a window of its own, titled by what failed with the cause under it. The help is the
-# app's: offered with the settings in front and with no window open.
+# app's: offered with the settings in front and with no window open. ⌘W and the close button don't
+# reach a window with a sheet, so the script asks the core to close the settings under the alert,
+# as a close the core makes otherwise would: the alert is shown again over the window in front,
+# and its OK still dismisses the error.
 failed="Couldn't open https://github.com/EuroZig/GitDesk/issues: the system didn't do it. No browser is set."
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -11048,7 +11051,15 @@ closemenu
 menubar menubar.help.open.reportIssue
 browser https://github.com/EuroZig/GitDesk/issues
 keytitle Integrations
-key cmd+w
+menubar menubar.help.open.reportIssue
+browserrefuses https://github.com/EuroZig/GitDesk/issues No browser is set.
+expect apperror.title Couldn't Open the Page
+send window.close
+expect apperror.title Couldn't Open the Page
+expect apperror.message $failed
+snapshot $out/38k-help-failed-window-closed
+key return
+gone apperror.message
 keytitle repo
 key cmd+w
 gone changes.files

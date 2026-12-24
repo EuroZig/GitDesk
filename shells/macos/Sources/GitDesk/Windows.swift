@@ -76,6 +76,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         }
         let listed = Array(list(shown.windows, shown.windows_len))
         for (id, window) in open where !listed.contains(where: { $0.id == id }) {
+            AppError.close(over: window.window)
             window.close()
             open[id] = nil
             front[id] = nil

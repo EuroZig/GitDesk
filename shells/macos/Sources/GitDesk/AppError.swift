@@ -1,9 +1,10 @@
 // The app's error, which no window shows: that of a call made in no window, such as a page of the
 // help that didn't open. The shell shows it in an alert, a sheet of the key window, else a window
 // of its own, drawn from the model the core words it with: its title says what failed, and its
-// informative text is the error's cause. Its OK sends `app.error.dismiss`, which clears it; an
-// error the core clears otherwise closes the alert. No alert runs modally: the app goes on taking
-// its events while one is open.
+// informative text is the error's cause. A window that closes under it takes the alert with it,
+// and the event that closed it shows it again over the window in front. Its OK sends
+// `app.error.dismiss`, which clears it; an error the core clears otherwise closes the alert. No
+// alert runs modally: the app goes on taking its events while one is open.
 
 import AppKit
 import CGitDesk
@@ -56,6 +57,12 @@ enum AppError {
         guard let view else { return nil }
         if let field = view as? NSTextField, field.stringValue == string { return field }
         return view.subviews.lazy.compactMap { field(in: $0, string) }.first
+    }
+
+    /// Closes the alert shown where it is a sheet of `window`, which closes, and sends nothing: the
+    /// error stays the core's, and the `render` of the same event shows it again.
+    static func close(over window: NSWindow) {
+        if shown?.alert.window.sheetParent === window { close() }
     }
 
     /// Closes the alert shown, which sends nothing: also as the app ends, so that no alert is

@@ -1090,7 +1090,8 @@ Why: [ADR 0045](adr/index.md#0045).
   failed, "Couldn't Open the Page", and its informative text is the error's cause
   ([ADR 0270](adr/0270-the-apps-error-has-a-model-the-app-core-builds.md)); a UI script finds
   them as `apperror.title` and `apperror.message`. It is a sheet of the key window, else a
-  window of its own. Its OK sends
+  window of its own; where that window closes under it, the alert goes with it and is shown
+  again over the window in front. Its OK sends
   `app.error.dismiss`, which clears it; an error the core clears otherwise closes the alert.
 - **Quitting** ([ADR 0200](adr/index.md#0200),
   [ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)).

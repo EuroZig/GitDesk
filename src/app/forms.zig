@@ -304,13 +304,29 @@ pub fn errorText(a: Allocator, errors: anytype) []const u8 {
     return out.items;
 }
 
-/// Roughly what GitHub Desktop does to branch and tag names: a run of
-/// characters git refuses becomes '-'.
+/// A branch's or a tag's name as `git check-ref-format --branch` takes it, cleaned as GitHub
+/// Desktop's `sanitizedRefName` does: a run of white space, control characters and `~^:?*[\`
+/// becomes '-', and so do `@{` and a `.lock` at the end of a part between slashes; a run of
+/// dots is one, the dots at a part's start go, and so does a part left empty. The `-`, `.` and
+/// `/` at the ends of the whole go, and the rules are applied again until they change nothing.
 pub fn sanitizeRef(a: Allocator, name: []const u8) []const u8 {
+    var clean = sanitizedOnce(a, name);
+    while (true) {
+        const again = sanitizedOnce(a, clean);
+        if (std.mem.eql(u8, again, clean)) return clean;
+        clean = again;
+    }
+}
+
+fn sanitizedOnce(a: Allocator, name: []const u8) []const u8 {
     var out: std.ArrayList(u8) = .empty;
     var in_run = false;
     for (std.mem.trim(u8, name, &std.ascii.whitespace)) |c| {
-        if (std.ascii.isWhitespace(c) or std.mem.findScalar(u8, "~^:?*[\\", c) != null) {
+        const at_brace = c == '{' and std.mem.endsWith(u8, out.items, "@");
+        if (at_brace) out.items.len -= 1;
+        if (at_brace or std.ascii.isWhitespace(c) or std.ascii.isControl(c) or
+            std.mem.findScalar(u8, "~^:?*[\\", c) != null)
+        {
             if (!in_run) must(out.append(a, '-'));
             in_run = true;
             continue;
@@ -319,7 +335,25 @@ pub fn sanitizeRef(a: Allocator, name: []const u8) []const u8 {
         if (c == '.' and std.mem.endsWith(u8, out.items, ".")) continue;
         must(out.append(a, c));
     }
-    return std.mem.trim(u8, out.items, "-./");
+    var joined: std.ArrayList(u8) = .empty;
+    var parts = std.mem.splitScalar(u8, out.items, '/');
+    while (parts.next()) |whole| {
+        const part = std.mem.trimStart(u8, whole, ".");
+        if (part.len == 0) continue;
+        if (joined.items.len != 0) must(joined.append(a, '/'));
+        if (std.mem.endsWith(u8, part, ".lock")) {
+            must(joined.appendSlice(a, part[0 .. part.len - ".lock".len]));
+            must(joined.append(a, '-'));
+        } else must(joined.appendSlice(a, part));
+    }
+    return std.mem.trim(u8, joined.items, "-./");
+}
+
+/// The branch of git-flow's sheet `typed` names, of the local `branches`: the one of them it names,
+/// else the name Set Up makes it with.
+pub fn flowBranch(a: Allocator, branches: []const []const u8, typed: ?[]const u8) []const u8 {
+    const name = trimmed(typed);
+    return if (contains(branches, name)) name else sanitizeRef(a, name);
 }
 
 /// `prefix`, the start of a branch's or a tag's name git-flow puts before what is typed, as git
@@ -604,9 +638,13 @@ fn check(
             if (errors.production == null and !contains(facts.branches, trimmed(v.production))) {
                 errors.production = say(a, in, .no_local_branch_named, .{ .name = trimmed(v.production) });
             }
-            errors.development = required(in, v.development);
-            if (errors.development == null and std.mem.eql(u8, trimmed(v.development), trimmed(v.production))) {
+            const development = flowBranch(a, facts.branches, v.development);
+            if (development.len == 0) {
+                errors.development = plain(in, .required);
+            } else if (std.mem.eql(u8, development, trimmed(v.production))) {
                 errors.development = plain(in, .other_than_production);
+            } else if (!std.mem.eql(u8, development, trimmed(v.development))) {
+                hints.development = say(a, in, .will_be_created_as, .{ .name = development });
             }
             // A prefix is saved as the start of a name git takes, which the hint says where it is
             // another than the one typed.
@@ -1685,6 +1723,26 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("my-new-branch", sanitizeRef(a, "  my new  branch "));
     try std.testing.expectEqualStrings("a.b", sanitizeRef(a, "a...b/"));
     try std.testing.expectEqualStrings("", sanitizeRef(a, " ~^ "));
+    // Each a name `git check-ref-format --branch` refuses, and the one it takes that it becomes.
+    const refused: []const [2][]const u8 = &.{
+        .{ "topic.lock", "topic" },
+        .{ "topic.lock.lock", "topic" },
+        .{ "a.lock/b", "a-/b" },
+        .{ "a@{b", "a-b" },
+        .{ "a//b", "a/b" },
+        .{ "a/.b", "a/b" },
+        .{ "a/./.lock", "a/lock" },
+        .{ "a\x01b", "a-b" },
+        .{ "a\x7fb", "a-b" },
+        .{ "-a.", "a" },
+    };
+    for (refused) |pair| try std.testing.expectEqualStrings(pair[1], sanitizeRef(a, pair[0]));
+    // A name git takes stays as typed, but for a `-` at its end, which git-flow's setup is sent as
+    // the branch it found has (`flowBranch`).
+    try std.testing.expectEqualStrings("release", sanitizeRef(a, "release-"));
+    for ([_][]const u8{ "a/-b", "a./b", "feature/rows", "v1.2" }) |name| {
+        try std.testing.expectEqualStrings(name, sanitizeRef(a, name));
+    }
     try std.testing.expectEqualStrings("demo", lastPart("/r/demo/"));
     try std.testing.expectEqualStrings("demo", lastPart("demo"));
     try std.testing.expectEqualStrings("/r/demo", inFolder(a, null, " /r/ ", "demo"));

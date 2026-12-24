@@ -64,6 +64,34 @@ test "the setup names a local branch to release from, and another to develop on,
     try expectEqual(0, j.unresolved());
 }
 
+// The production branch is sent as the name of the branch the form found, which git took when it
+// made it; a development branch missing is made with a name git takes, which its hint says.
+test "the setup sends the branches it checked, a missing development branch as it will be made" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "release-" } }) });
+    j.send(.@"gitflow.setup.open", {});
+    j.edit(.{ .GitFlowSetupDialog = .{ .production = " release- ", .development = "dev.lock" } });
+    const checked = try j.form(.GitFlowSetupDialog);
+    try expectEqual(null, checked.errors.production);
+    try expectEqual(null, checked.errors.development);
+    try expectEqualStrings("Will be created as dev", checked.hints.development.?);
+    j.edit(.{ .GitFlowSetupDialog = .{ .development = "release-" } });
+    try expectEqualStrings(
+        "Must be another branch than the production branch",
+        (try j.form(.GitFlowSetupDialog)).errors.development.?,
+    );
+    j.edit(.{ .GitFlowSetupDialog = .{ .development = "develop" } });
+    try expectEqual(null, (try j.form(.GitFlowSetupDialog)).hints.development);
+    j.send(.@"dialog.submit", {});
+    const set = try j.step(.@"Op.SetUpGitFlow", .@"Git.SetUpGitFlow");
+    try expectEqualStrings("release-", set.production);
+    try expectEqualStrings("develop", set.development);
+    const kept: t.GitFlow = .{ .production = "release-", .development = "develop", .prefixes = .{} };
+    const made = j.status(.{ .branches = &.{ "main", "release-", "develop" }, .gitFlow = kept });
+    try j.finishWith(.@"Op.SetUpGitFlow", made);
+}
+
 // A prefix git can't start a name with is saved as one it can, as a branch's name is, which the
 // hint says; its end, which the name goes on from, stays. Saved as typed, a feature prefix
 // "two words" would make every feature's branch one git refuses.

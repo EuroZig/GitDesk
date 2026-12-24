@@ -305,15 +305,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .parent = uim.typed.clone(a, pick.parent),
             };
         },
-        // git-flow's branches and prefixes as the sheet holds them; the prefix of support branches,
+        // git-flow's branches and prefixes as the sheet holds them, each branch the name the form
+        // checked (`forms.flowBranch`); the prefix of support branches,
         // which it has no field for, as the repository keeps it, else git-flow's
         // (docs/adr/0300-branches-follow-a-workflow.md).
         .@"Op.SetUpGitFlow" => set: {
             const v = app.formValues(.GitFlowSetupDialog);
             const kept_support = if (app.st().gitFlow) |flow| flow.prefixes.support else null;
             break :set .{
-                .production = forms.sanitizeRef(a, forms.trimmed(v.production)),
-                .development = forms.sanitizeRef(a, forms.trimmed(v.development)),
+                .production = dupe(a, forms.trimmed(v.production)),
+                .development = dupe(a, forms.flowBranch(a, app.st().branches, v.development)),
                 .prefixes = .{
                     .feature = forms.sanitizePrefix(a, forms.trimmed(v.feature)),
                     .bugfix = forms.sanitizePrefix(a, forms.trimmed(v.bugfix)),

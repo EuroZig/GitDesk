@@ -168,13 +168,30 @@ pub const Git = struct {
     /// as `fixed_config` is, where `git-lfs` is on the search path and git's config, read in no
     /// repository, sets no `filter.lfs.process`; so a repository that stores files with Git LFS
     /// works with no `git lfs install`, and nothing is written into the person's config
-    /// (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
+    /// (docs/adr/0301-git-lfs-is-shipped-with-the-app.md). git ranks them above the config of a
+    /// repository, so a repository with filters of its own runs without them (`Environments.of`).
     const lfs_filters = [_][2][]const u8{
         .{ "filter.lfs.clean", lfs_program ++ " clean -- %f" },
         .{ "filter.lfs.smudge", lfs_program ++ " smudge -- %f" },
         .{ "filter.lfs.process", lfs_program ++ " filter-process" },
         .{ "filter.lfs.required", "true" },
     };
+
+    /// The variables of `fixed_config` and `lfs_filters` together, as `handLfsFilters` puts them.
+    const with_lfs_filters = configVariables(&(fixed_config ++ lfs_filters));
+
+    /// Whether the environment `env` hands git the filters of Git LFS (`handLfsFilters`).
+    fn handsLfsFilters(env: *const Environ.Map) bool {
+        return env.get(with_lfs_filters[1 + 2 * fixed_config.len][0]) != null;
+    }
+
+    /// Takes the filters of Git LFS out of the environment `env`, which hands them: it hands git
+    /// `fixed_config` alone.
+    fn leaveLfsFilters(env: *Environ.Map) Allocator.Error!void {
+        for (with_lfs_filters[1 + 2 * fixed_config.len ..]) |pair| _ = env.swapRemove(pair[0]);
+        const count = comptime configVariables(&fixed_config)[0];
+        try env.put(count[0], count[1]);
+    }
 
     /// Hands git the filters of Git LFS (`lfs_filters`) where git-lfs is there and git's config
     /// sets none; nothing where git can't be run to read its config.
@@ -194,7 +211,7 @@ pub const Git = struct {
         };
         // git config exits with 1 where the key is not set.
         if ((read orelse return).code != 1) return;
-        for (comptime configVariables(&(fixed_config ++ lfs_filters))) |pair| try git.env.put(pair[0], pair[1]);
+        for (with_lfs_filters) |pair| try git.env.put(pair[0], pair[1]);
     }
 
     pub fn deinit(git: *Git) void {
@@ -261,6 +278,11 @@ test "the ceiling of a working tree is the folder around it, or the nearest abov
 /// without it, so that the nearer setting wins, as everywhere else in git's config
 /// (docs/decisions.md). Whether it has one is read once, as its environment is built, and told
 /// again where the repository settings read or write it (`ownsSshCommand`).
+///
+/// git ranks the filters of Git LFS the executors hand it (`Git.handLfsFilters`) above the config
+/// of a repository: one whose own config sets `filter.lfs.process`, as `git lfs install --local
+/// --skip-smudge` writes it, runs git without them, so that its own filters are git's. Whether it
+/// sets one is read once, as its environment is built.
 pub const Environments = struct {
     gpa: Allocator,
     git: *const Git,
@@ -303,9 +325,14 @@ pub const Environments = struct {
             if (e.maps.get(path)) |known| return known;
         }
         // git is asked outside the lock, so that no other repository waits for it.
-        const map = try e.build(path, false);
-        errdefer e.destroy(map);
-        if (map.get(ssh_command) != null and try e.readsOwnSshCommand(io, path, map)) _ = map.swapRemove(ssh_command);
+        const map = try e.gpa.create(Environ.Map);
+        errdefer e.gpa.destroy(map);
+        map.* = try e.git.confinedTo(e.gpa, path);
+        errdefer map.deinit();
+        if (map.get(ssh_command) != null and try e.readsOwn(io, path, map, "core.sshCommand"))
+            _ = map.swapRemove(ssh_command);
+        if (Git.handsLfsFilters(map) and try e.readsOwn(io, path, map, "filter.lfs.process"))
+            try Git.leaveLfsFilters(map);
         try e.mutex.lock(io);
         defer e.mutex.unlock(io);
         // Another command built it meanwhile: the first one stays.
@@ -325,27 +352,20 @@ pub const Environments = struct {
         path: []const u8,
         own: bool,
     ) (Allocator.Error || Io.Cancelable)!void {
-        if (e.git.env.get(ssh_command) == null) return;
+        const command = e.git.env.get(ssh_command) orelse return;
+        // Built as `of` builds it, with what else its config takes out of it, which stays.
+        _ = try e.of(io, path);
         try e.mutex.lock(io);
         defer e.mutex.unlock(io);
-        const known = e.maps.get(path);
-        if (known) |map| if ((map.get(ssh_command) == null) == own) return;
-        const map = try e.build(path, own);
-        errdefer e.destroy(map);
-        if (known) |old| {
-            try e.replaced.append(e.gpa, old);
-            e.maps.getPtr(path).?.* = map;
-        } else try e.put(path, map);
-    }
-
-    /// A new map of the environment of the repository at `path`, without the settings'
-    /// `GIT_SSH_COMMAND` where `own` says it has a `core.sshCommand` of its own.
-    fn build(e: *Environments, path: []const u8, own: bool) Allocator.Error!*Environ.Map {
+        const known = e.maps.getPtr(path).?;
+        if ((known.*.get(ssh_command) == null) == own) return;
         const map = try e.gpa.create(Environ.Map);
         errdefer e.gpa.destroy(map);
-        map.* = try e.git.confinedTo(e.gpa, path);
-        if (own) _ = map.swapRemove(ssh_command);
-        return map;
+        map.* = try known.*.clone(e.gpa);
+        errdefer map.deinit();
+        if (own) _ = map.swapRemove(ssh_command) else try map.put(ssh_command, command);
+        try e.replaced.append(e.gpa, known.*);
+        known.* = map;
     }
 
     fn put(e: *Environments, path: []const u8, map: *Environ.Map) Allocator.Error!void {
@@ -354,18 +374,19 @@ pub const Environments = struct {
         try e.maps.put(e.gpa, key, map);
     }
 
-    /// Whether the repository at `path` has a `core.sshCommand` of its own, as git, run with
-    /// `env`, reads it; not where git can't be run, or `path` is no repository yet.
-    fn readsOwnSshCommand(
+    /// Whether the repository at `path` sets `key` in a config of its own, as git, run with `env`,
+    /// reads it; not where git can't be run, or `path` is no repository yet.
+    fn readsOwn(
         e: *Environments,
         io: Io,
         path: []const u8,
         env: *const Environ.Map,
+        key: []const u8,
     ) (Allocator.Error || Io.Cancelable)!bool {
         var arena: std.heap.ArenaAllocator = .init(e.gpa);
         defer arena.deinit();
         const read = try runProgram(arena.allocator(), io, .{
-            .argv = &.{ e.git.program, "config", "--local", "--get", "core.sshCommand" },
+            .argv = &.{ e.git.program, "config", "--local", "--get", key },
             .cwd = path,
             .env = env,
         }) orelse return false;

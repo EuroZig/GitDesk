@@ -483,7 +483,9 @@ Why: [ADR 0042](adr/index.md#0042).
     as the executors start and a `git config --get filter.lfs.process` in no repository reads
     none (`Git.handLfsFilters`): a repository that stores files with Git LFS works with no
     `git lfs install`, and GitDesk writes them into no config
-    ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)).
+    ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)). A repository whose own config
+    sets `filter.lfs.process`, as `git lfs install --local --skip-smudge` writes it, runs without
+    them (`Environments.of`), so that its filters are git's, as git ranks the handed ones above it.
   - read around, by the arguments of the commands: colour (`color.ui`, `color.diff` and the
     others), by `--no-color` on `log`, `diff` and `show`, where the formats for programs carry
     none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,

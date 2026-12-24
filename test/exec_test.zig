@@ -10985,6 +10985,40 @@ test "a clone whose step of Git LFS fails is there, and its end names the step a
     try expectEqualStrings("#!/bin/sh\nexit 0\n", try s.read("copy/.git/hooks/pre-push"));
 }
 
+test "a repository whose own config sets Git LFS's filter runs it, and not the filters git is handed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const real = try s.executors.shared.git.searched(s.io, s.arena(), "git-lfs") orelse {
+        std.debug.print("git-lfs is not on the search path: the test of Git LFS is skipped\n", .{});
+        return error.SkipZigTest;
+    };
+    // A git-lfs ahead of it on the search path the executors run with, which writes down how it
+    // was started; git's config sets no filter of Git LFS, so the executors hand git theirs.
+    const log = try s.path("lfs.log");
+    try s.writeScript("bin/git-lfs", try s.arena().print("echo \"$*\" >> '{s}'\nexec '{s}' \"$@\"\n", .{ log, real }));
+    const search = s.git_environment.searchPath.?;
+    s.git_environment.searchPath = try s.arena().print("{s}:{s}", .{ try s.path("bin"), search });
+    try s.restart();
+    const repo = try s.init("work");
+    // Git LFS set up in the repository alone, to leave its files as pointers, as
+    // `git lfs install --local --skip-smudge` writes it.
+    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.process", "git-lfs filter-process --skip" });
+    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.smudge", "git-lfs smudge --skip -- %f" });
+    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.clean", "git-lfs clean -- %f" });
+    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.required", "true" });
+    try s.write("work/.gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n");
+    try s.write("work/big.bin", "one\x00two\n");
+    _ = try s.git("work", &.{ "add", "--", ".gitattributes", "big.bin" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add big.bin" });
+    // Restored, the file is checked out by the repository's filter, which leaves its pointer.
+    try s.remove("work/big.bin");
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"big.bin"} });
+    // The filter it was started as, before the hook of the checkout.
+    const started = std.mem.sliceTo(try s.read("lfs.log"), '\n');
+    try expectEqualStrings("filter-process --skip", started);
+    try expect(std.mem.startsWith(u8, try s.read("work/big.bin"), "version https://git-lfs.github.com/spec/v1\n"));
+}
+
 // What git does that stacked branches rely on
 // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 

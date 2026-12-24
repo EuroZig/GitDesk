@@ -34,10 +34,18 @@ const usage =
 const Asked = union(enum) {
     help,
     version,
-    /// The repository of `path`, as it was typed, and what of it is shown; of a blame, the file
-    /// `ref` in the folder `path`.
-    open: struct { path: []const u8, show: Show = .repository, ref: ?[]const u8 = null },
+    /// The repository of `path` in `folder`, as they were typed, or of `folder` where no path is
+    /// named, and what of it is shown. `folder` is what `-C` names, or the working folder; `path`
+    /// is the operand of `open`, a path alone, or the file of a blame.
+    open: Open,
     clone: []const u8,
+
+    const Open = struct {
+        folder: []const u8 = ".",
+        path: ?[]const u8 = null,
+        show: Show = .repository,
+        ref: ?[]const u8 = null,
+    };
 };
 
 /// Why the arguments can't be read: what is printed before the usage.
@@ -53,26 +61,30 @@ fn parse(args: []const []const u8, refused: *Refused) ?Asked {
         rest = rest[2..];
     }
     const folder = at orelse ".";
-    if (rest.len == 0) return .{ .open = .{ .path = folder } };
+    if (rest.len == 0) return .{ .open = .{ .folder = folder } };
     const command = rest[0];
     const operands = rest[1..];
     if (std.mem.eql(u8, command, "--help") or std.mem.eql(u8, command, "-h")) return .help;
     if (std.mem.eql(u8, command, "--version")) return .version;
     if (std.mem.eql(u8, command, "open")) {
         if (operands.len > 1) return refuse(refused, "open takes one path");
-        return .{ .open = .{ .path = if (operands.len == 1) operands[0] else folder } };
+        return .{ .open = .{ .folder = folder, .path = if (operands.len == 1) operands[0] else null } };
     }
     if (std.mem.eql(u8, command, "history")) {
         if (operands.len > 1) return refuse(refused, "history takes one branch");
-        return .{ .open = .{ .path = folder, .show = .history, .ref = if (operands.len == 1) operands[0] else null } };
+        return .{ .open = .{
+            .folder = folder,
+            .show = .history,
+            .ref = if (operands.len == 1) operands[0] else null,
+        } };
     }
     if (std.mem.eql(u8, command, "commit")) {
         if (operands.len != 1) return refuse(refused, "commit takes one revision");
-        return .{ .open = .{ .path = folder, .show = .commit, .ref = operands[0] } };
+        return .{ .open = .{ .folder = folder, .show = .commit, .ref = operands[0] } };
     }
     if (std.mem.eql(u8, command, "blame")) {
         if (operands.len != 1) return refuse(refused, "blame takes one file");
-        return .{ .open = .{ .path = folder, .show = .blame, .ref = operands[0] } };
+        return .{ .open = .{ .folder = folder, .path = operands[0], .show = .blame } };
     }
     if (std.mem.eql(u8, command, "clone")) {
         if (operands.len != 1) return refuse(refused, "clone takes one URL");
@@ -89,8 +101,7 @@ fn refuse(refused: *Refused, why: []const u8) ?Asked {
     return null;
 }
 
-/// The URL of `asked`, with `path` absolute, its values percent-encoded; of a blame, `path` is the
-/// file's.
+/// The URL of `asked`, with `path` absolute, its values percent-encoded: the path `pathOf` resolves.
 fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     switch (asked) {
@@ -105,8 +116,6 @@ fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]const u
             if (open.show != .repository) {
                 try out.print(a, "&{t}={t}", .{ request.Key.show, open.show });
             }
-            // A blame's file is its path.
-            if (open.show == .blame) return out.items;
             if (open.ref) |ref| {
                 try out.print(a, "&{t}=", .{request.Key.ref});
                 try encode(a, &out, ref);
@@ -176,13 +185,14 @@ fn run(init: std.process.Init) !u8 {
     }
     const path = switch (asked) {
         .open => |open| blk: {
-            // A blame's file is in the folder `-C` names, or the working folder.
-            const named = if (open.show == .blame) open.ref.? else open.path;
-            const parts: []const []const u8 = if (open.show == .blame) &.{ open.path, named } else &.{named};
-            break :blk try absolute(io, a, parts) orelse {
-                say(io, "gitdesk: {s} doesn't exist\n", .{named});
+            var cwd_buffer: [std.fs.max_path_bytes]u8 = undefined;
+            const cwd = cwd_buffer[0..try std.process.currentPath(io, &cwd_buffer)];
+            const full = try pathOf(a, cwd, open);
+            Io.Dir.cwd().access(io, full, .{}) catch {
+                say(io, "gitdesk: {s} doesn't exist\n", .{open.path orelse open.folder});
                 return 1;
             };
+            break :blk full;
         },
         else => "",
     };
@@ -203,14 +213,11 @@ fn run(init: std.process.Init) !u8 {
     };
 }
 
-/// The path of `parts`, each from the one before, made absolute against the working folder,
-/// without `.` and `..`; null where nothing is there.
-fn absolute(io: Io, a: Allocator, parts: []const []const u8) !?[]const u8 {
-    var buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const cwd = buffer[0..try std.process.currentPath(io, &buffer)];
-    const full = try std.fs.path.resolve(a, try std.mem.concat(a, []const u8, &.{ &.{cwd}, parts }));
-    Io.Dir.cwd().access(io, full, .{}) catch return null;
-    return full;
+/// The path `open` names, absolute, without `.` and `..`: its path from its folder, and its folder
+/// from the working folder `cwd`.
+fn pathOf(a: Allocator, cwd: []const u8, open: Asked.Open) Allocator.Error![]const u8 {
+    if (open.path) |path| return std.fs.path.resolveAlloc(a, &.{ cwd, open.folder, path });
+    return std.fs.path.resolveAlloc(a, &.{ cwd, open.folder });
 }
 
 fn say(io: Io, comptime fmt: []const u8, args: anytype) void {
@@ -222,18 +229,23 @@ fn say(io: Io, comptime fmt: []const u8, args: anytype) void {
 
 test parse {
     var refused: Refused = .{ .why = "" };
-    try std.testing.expectEqualDeep(Asked{ .open = .{ .path = "." } }, parse(&.{}, &refused).?);
+    try std.testing.expectEqualDeep(Asked{ .open = .{} }, parse(&.{}, &refused).?);
     try std.testing.expectEqualDeep(Asked{ .open = .{ .path = "src" } }, parse(&.{"src"}, &refused).?);
     try std.testing.expectEqualDeep(
         Asked{ .open = .{ .path = "history" } },
         parse(&.{ "open", "history" }, &refused).?,
     );
     try std.testing.expectEqualDeep(
-        Asked{ .open = .{ .path = "../app", .show = .history, .ref = "feature/x" } },
+        Asked{ .open = .{ .folder = "/r", .path = "src" } },
+        parse(&.{ "-C", "/r", "open", "src" }, &refused).?,
+    );
+    try std.testing.expectEqualDeep(Asked{ .open = .{ .folder = "/r" } }, parse(&.{ "-C", "/r", "open" }, &refused).?);
+    try std.testing.expectEqualDeep(
+        Asked{ .open = .{ .folder = "../app", .show = .history, .ref = "feature/x" } },
         parse(&.{ "-C", "../app", "history", "feature/x" }, &refused).?,
     );
     try std.testing.expectEqualDeep(
-        Asked{ .open = .{ .path = ".", .show = .commit, .ref = "HEAD~3" } },
+        Asked{ .open = .{ .show = .commit, .ref = "HEAD~3" } },
         parse(&.{ "commit", "HEAD~3" }, &refused).?,
     );
     try std.testing.expectEqualDeep(Asked{ .clone = "https://example.com/a.git" }, parse(&.{
@@ -247,11 +259,32 @@ test parse {
     try std.testing.expect(parse(&.{"--frobnicate"}, &refused) == null);
     try std.testing.expect(parse(&.{"-C"}, &refused) == null);
     try std.testing.expectEqualDeep(
-        Asked{ .open = .{ .path = "../app", .show = .blame, .ref = "src/a.txt" } },
+        Asked{ .open = .{ .folder = "../app", .path = "src/a.txt", .show = .blame } },
         parse(&.{ "-C", "../app", "blame", "src/a.txt" }, &refused).?,
     );
     try std.testing.expect(parse(&.{"blame"}, &refused) == null);
     try std.testing.expectEqualStrings("blame takes one file", refused.why);
+}
+
+test pathOf {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // What the arguments name, from the working folder `/home/ada`.
+    const asked = struct {
+        fn path(al: Allocator, args: []const []const u8) ![]const u8 {
+            var refused: Refused = .{ .why = "" };
+            return pathOf(al, "/home/ada", parse(args, &refused).?.open);
+        }
+    }.path;
+    try std.testing.expectEqualStrings("/r/src", try asked(a, &.{ "-C", "/r", "open", "src" }));
+    try std.testing.expectEqualStrings("/r", try asked(a, &.{ "-C", "/r", "open" }));
+    try std.testing.expectEqualStrings("/etc", try asked(a, &.{ "-C", "/r", "open", "/etc" }));
+    try std.testing.expectEqualStrings("/home/app/src", try asked(a, &.{ "-C", "../app", "open", "src" }));
+    try std.testing.expectEqualStrings("/home/ada/src", try asked(a, &.{ "open", "src" }));
+    try std.testing.expectEqualStrings("/home/ada", try asked(a, &.{}));
+    try std.testing.expectEqualStrings("/home/app/src/a.txt", try asked(a, &.{ "-C", "../app", "blame", "src/a.txt" }));
+    try std.testing.expectEqualStrings("/r", try asked(a, &.{ "-C", "/r", "history" }));
 }
 
 test urlOf {
@@ -260,15 +293,15 @@ test urlOf {
     const a = arena.allocator();
     try std.testing.expectEqualStrings(
         "x-gitdesk://open?path=/Users/ada/my%20app&show=commit&ref=HEAD~3",
-        try urlOf(a, .{ .open = .{ .path = "", .show = .commit, .ref = "HEAD~3" } }, "/Users/ada/my app"),
+        try urlOf(a, .{ .open = .{ .show = .commit, .ref = "HEAD~3" } }, "/Users/ada/my app"),
     );
     try std.testing.expectEqualStrings(
         "x-gitdesk://open?path=/r&show=history&ref=a%26b%3Dc%2B",
-        try urlOf(a, .{ .open = .{ .path = "", .show = .history, .ref = "a&b=c+" } }, "/r"),
+        try urlOf(a, .{ .open = .{ .show = .history, .ref = "a&b=c+" } }, "/r"),
     );
     try std.testing.expectEqualStrings(
         "x-gitdesk://open?path=/r/src/a.txt&show=blame",
-        try urlOf(a, .{ .open = .{ .path = "/r", .show = .blame, .ref = "src/a.txt" } }, "/r/src/a.txt"),
+        try urlOf(a, .{ .open = .{ .folder = "/r", .path = "src/a.txt", .show = .blame } }, "/r/src/a.txt"),
     );
     try std.testing.expectEqualStrings(
         "x-gitdesk://clone?url=https%3A//example.com/a.git",

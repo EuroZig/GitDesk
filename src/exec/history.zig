@@ -433,11 +433,11 @@ const Followed = struct {
 
 /// The arguments that list the commits of the history of `from` that changed the file at `path`,
 /// its renames followed, each with the path the file has in it: a record `commit <sha>`, then the
-/// path after a newline, each ended by NUL.
+/// path after a newline, each ended by NUL. The path is given to git as a path, not a pattern.
 fn followArgs(a: Allocator, from: []const u8, path: []const u8) Allocator.Error![]const []const u8 {
     const args = [_][]const u8{
-        "log",              "-z", "--follow", "--format=commit %H", "--name-only", "--no-color",
-        "--end-of-options", from, "--",       path,
+        git.literal,  "log",              "-z", "--follow", "--format=commit %H", "--name-only",
+        "--no-color", "--end-of-options", from, "--",       path,
     };
     return a.dupe([]const u8, &args);
 }

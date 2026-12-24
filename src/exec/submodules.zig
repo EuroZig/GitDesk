@@ -114,12 +114,14 @@ test "the submodules are the gitlinks of the index, with their commit and their 
 
 /// Updates the submodule at `request.path` of the working tree of the call's subject: cloned where
 /// it is not initialized, then at the commit recorded, and so those within it. A path is given to
-/// git after `--`, so none is read as an option; one that is no submodule, as one removed since
-/// the menu opened, updates nothing, as git does.
+/// git after `--`, so none is read as an option, and as a path, not a pattern; one that is no
+/// submodule, as one removed since the menu opened, updates nothing, as git does.
 pub fn update(work: *Work, request: t.SubmoduleUpdateRequest) !void {
     try work.inSubject();
     work.watch();
-    _ = try work.run.talk(&.{ "submodule", "update", "--init", "--recursive", "--progress", "--", request.path });
+    _ = try work.run.talk(&.{
+        git.literal, "submodule", "update", "--init", "--recursive", "--progress", "--", request.path,
+    });
 }
 
 /// Adds the repository at `request.url` as a submodule at `request.path` of the working tree of the
@@ -134,12 +136,13 @@ pub fn add(work: *Work, request: t.SubmoduleAddRequest) !void {
 
 /// Removes the submodule at `request.path` from the working tree of the call's subject: git
 /// deinitializes it, which deletes its folder's files, and removes it from the index and
-/// `.gitmodules`, staged. Its repository stays in `.git/modules`.
+/// `.gitmodules`, staged. Its repository stays in `.git/modules`. The path is given to git as a
+/// path, not a pattern, so no other file it would match is removed.
 pub fn remove(work: *Work, request: t.SubmoduleRemoveRequest) !void {
     try work.inSubject();
     work.watch();
-    _ = try work.run.out(&.{ "submodule", "deinit", "--force", "--quiet", "--", request.path });
-    _ = try work.run.out(&.{ "rm", "--force", "--quiet", "--", request.path });
+    _ = try work.run.out(&.{ git.literal, "submodule", "deinit", "--force", "--quiet", "--", request.path });
+    _ = try work.run.out(&.{ git.literal, "rm", "--force", "--quiet", "--", request.path });
 }
 
 /// Whether the working tree `r` runs in has a `.gitmodules` at its top.

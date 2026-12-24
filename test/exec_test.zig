@@ -1165,6 +1165,31 @@ test "a file's history lists the commits that changed it, its renames followed, 
     try expectEqual(0, none.total);
 }
 
+test "a file's history takes its path as a path, not a pattern" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // `[id].txt` as a pattern matches `i.txt`, and `:x` would be magic.
+    for ([_][2][]const u8{
+        .{ "[id].txt", "Add the brackets" },
+        .{ "i.txt", "Add i" },
+        .{ ":x", "Add the colon" },
+    }) |commit| {
+        // Each its own text, so git follows none from another.
+        try s.write(try s.arena().print("work/{s}", .{commit[0]}), commit[1]);
+        _ = try s.git("work", &.{ "--literal-pathspecs", "add", "--", commit[0] });
+        _ = try s.git("work", &.{ "commit", "--quiet", "-m", commit[1] });
+    }
+    const head = try s.revParse("work", "HEAD");
+
+    const brackets = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .file = "[id].txt" });
+    try expectEqual(1, brackets.total);
+    try expectEqualStrings("Add the brackets", brackets.commits[0].summary);
+    const colon = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .file = ":x" });
+    try expectEqual(1, colon.total);
+    try expectEqualStrings("Add the colon", colon.commits[0].summary);
+}
+
 test "an author's commits are those whose author has the address whole, with a text and of a file" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -10598,6 +10623,30 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     // A path that is no submodule, as one removed meanwhile, updates nothing, and git says nothing.
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "a.txt" });
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+}
+
+test "a submodule's path is given to git as a path, not a pattern" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try coreSubmodule(s);
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    // `libs/[core]` as a pattern matches `libs/c`.
+    try s.commitFile("work", "libs/c", "c\n", "Add c");
+    const literal = "--literal-pathspecs";
+    _ = try s.git("work", &.{ literal, "submodule", "add", "--quiet", "--", try s.path("core"), "libs/[core]" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
+    _ = try s.git("work", &.{ literal, "submodule", "deinit", "--quiet", "--", "libs/[core]" });
+
+    try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/[core]" });
+    try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+    try expectEqualStrings("one\n", try s.read("work/libs/[core]/core.txt"));
+
+    try s.call(.@"Git.SubmoduleRemove", repo, .{ .path = "libs/[core]" });
+    try expectEqual(0, (try s.status(repo)).submodules.len);
+    try std.testing.expectError(error.FileNotFound, s.read("work/libs/[core]/core.txt"));
+    // The file the pattern matches stays, tracked.
+    try expectEqualStrings("c\n", try s.read("work/libs/c"));
+    try expectEqualStrings("libs/c\n", try s.git("work", &.{ "ls-files", "--", "libs/c" }));
 }
 
 test "discarding a submodule's change checks out the commit recorded in it" {

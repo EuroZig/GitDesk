@@ -177,6 +177,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .path = file,
         .content = if (read.binary) .binary else .text,
         .notUtf8 = read.not_utf8,
+        .fileKind = read.kind,
         // git warns of them as it reads a file of the working tree, as GitHub Desktop reads them
         // (docs/decisions.md).
         .lineEndings = if (of == .working) patch_of.lineEndings(output.stderr) else null,
@@ -284,6 +285,7 @@ fn untrackedOther(work: *Work, path: []const u8) !?t.LoadedDiff {
                 .path = path,
                 .content = .text,
                 .notUtf8 = read.not_utf8,
+                .fileKind = read.kind,
                 .hunks = read.hunks,
                 .hiddenBidi = t.DiffHunk.hiddenBidi(read.hunks),
             };

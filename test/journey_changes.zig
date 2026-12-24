@@ -2968,6 +2968,56 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     try expect(j.state().selection.diffSelectable);
 }
 
+test "no line of a link or a submodule is picked: git applies its target or its commit whole" {
+    const changes = [_]t.Change{
+        .{ .path = "app.js", .kind = .modified },
+        .{ .path = "link", .kind = .modified },
+        .{ .path = "vendor/lib", .kind = .modified },
+    };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = &changes }) });
+    const Shown = struct {
+        fn of(at: *Journey, path: []const u8, kind: t.TreeEntryKind, old: []const u8, new: []const u8) !void {
+            at.send(.@"changes.file.select", .{ .path = path });
+            const diff: t.LoadedDiff = .{
+                .path = path,
+                .fileKind = kind,
+                .hunks = &.{.{
+                    .header = "@@ -1 +1 @@",
+                    .oldStart = 1,
+                    .oldLines = 1,
+                    .newStart = 1,
+                    .newLines = 1,
+                    .lines = &.{
+                        .{ .kind = .removed, .oldLine = 1, .text = old, .noNewline = kind == .link },
+                        .{ .kind = .added, .newLine = 1, .text = new, .noNewline = kind == .link },
+                    },
+                }},
+            };
+            try at.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, at.status(.{ .changes = &changes }));
+        }
+    };
+    const shown = [_]struct { []const u8, t.TreeEntryKind, []const u8, []const u8 }{
+        .{ "link", .link, "old", "new" },
+        .{ "vendor/lib", .submodule, "Subproject commit 1a2b", "Subproject commit 3c4d" },
+    };
+    for (shown) |file| {
+        try Shown.of(j, file[0], file[1], file[2], file[3]);
+        try expectEqualStrings(file[0], (try j.shownDiff()).path);
+        try expect(!j.state().selection.diffSelectable);
+        try expect(!(try j.shownDiff()).selectable);
+        for (try rowsShown(j)) |row| try expect(!row.toggles);
+        try expect(!try j.can(.@"diff.line.toggleInclude"));
+        try expect(!try j.can(.@"diff.hunk.toggleInclude"));
+        try expectEqual(.all, try inclusionOf(j, file[0]));
+    }
+    // The same lines of a file that is neither are picked one by one.
+    try Shown.of(j, "link", .file, "old", "new");
+    try expect(j.state().selection.diffSelectable);
+    try expect((try rowsShown(j))[1].toggles);
+}
+
 test "white space hidden as the saved state says goes with the reads of a change and of the stash" {
     const j = try Journey.start(.{ .diff = .{ .layout = .unified, .hideWhitespace = true } });
     defer j.destroy();

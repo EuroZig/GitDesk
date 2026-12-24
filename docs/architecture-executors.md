@@ -523,6 +523,9 @@ Why: [ADR 0042](adr/index.md#0042).
   A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
   (`LoadedDiff.notUtf8`): no line of it can be picked
   ([ADR 0150](adr/index.md#0150)).
+  The diff says what its file is as the modes of its patch name it (`LoadedDiff.fileKind`): a
+  link or a submodule where a side of it is one, whose target or commit git applies whole, so no
+  line of it can be picked.
   A diff whose lines or hunk headers hold a bidirectional control of Unicode, U+202A to U+202E
   or U+2066 to U+2069, says so (`LoadedDiff.hiddenBidi`, `patch.hiddenBidi`), and a diff of the
   working tree names the line endings git warns on stderr that it converts as it reads the file

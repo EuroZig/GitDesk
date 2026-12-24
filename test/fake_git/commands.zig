@@ -1053,7 +1053,18 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
         .ignore_whitespace = request.hideWhitespace,
     };
     const read = try text_file.diff(a, old orelse "", new orelse "", options);
-    var loaded: t.LoadedDiff = .{ .path = path, .hunks = read.hunks, .notUtf8 = read.not_utf8 };
+    var loaded: t.LoadedDiff = .{
+        .path = path,
+        .hunks = read.hunks,
+        .notUtf8 = read.not_utf8,
+        // git names the modes of the file in its patch.
+        .fileKind = if (special) |s| switch (s) {
+            .link => .link,
+            .submodule => .submodule,
+            .mode => .executable,
+            .binary, .empty, .tooLong, .notUtf8 => .file,
+        } else .file,
+    };
     // git names no file whose white space alone changed while it is hidden: the same diff showing
     // white space tells it from one that changed nothing.
     if (request.hideWhitespace and !whole and read.hunks.len == 0) {

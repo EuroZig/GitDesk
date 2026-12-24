@@ -86,12 +86,12 @@ pub fn linesOfFileCanBePicked(app: *const Window, path: []const u8) bool {
 
 /// The diff of a change shown in the changes view, if its lines can be picked: it has
 /// changed lines, its file can have lines picked, white space is shown and the diff was read
-/// so, and its lines are UTF-8: a patch of a line whose bytes were replaced doesn't apply
-/// (ADR 0150).
+/// so, and git applies its lines one by one: a patch of a line whose bytes were replaced doesn't
+/// apply (ADR 0150), and one of a link's target or a submodule's commit applies whole or not at all.
 pub fn selectableDiff(app: *const Window) ?t.LoadedDiff {
     const diff = app.shownDiffOf(.working) orelse return null;
     if (app.shared.hide_whitespace or app.selection.diff_hid_whitespace) return null;
-    if (diff.content != .text or diff.notUtf8) return null;
+    if (!diff.linesApplyOneByOne()) return null;
     const path = app.selection.file.get() orelse return null;
     if (!app.linesOfFileCanBePicked(path)) return null;
     for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;

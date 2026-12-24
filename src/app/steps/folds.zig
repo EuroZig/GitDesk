@@ -654,12 +654,12 @@ fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void
 
 /// The diff of a change the next commit includes some lines of was read again: each changed
 /// line keeps whether it is included, and one that is new to it takes what the file's lines were
-/// before any was picked. A diff without lines, or with a line that is not UTF-8, includes the file
-/// whole
+/// before any was picked. A diff without lines, or with lines git doesn't apply one by one,
+/// includes the file whole
 /// (docs/adr/index.md#0112).
 fn linesReadAgain(app: *Window, path: []const u8, diff: t.LoadedDiff) void {
     const file = app.partialOf(path) orelse return;
-    if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
+    if (!diff.linesApplyOneByOne() or diff.hunks.len == 0) return app.setPartial(path, null);
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const picks = lines.rekeyed(arena.allocator(), file, diff.hunks);

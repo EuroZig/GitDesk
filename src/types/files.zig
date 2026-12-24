@@ -9,6 +9,7 @@ const Language = @import("settings.zig").Language;
 const words = @import("../words.zig");
 const Author = status.Author;
 const SyntaxSpan = diff.SyntaxSpan;
+const TreeEntryKind = diff.TreeEntryKind;
 
 /// What `Git.Files` reads: the files of the commit `rev` names, `HEAD` or a sha.
 pub const FilesRequest = struct {
@@ -47,16 +48,6 @@ pub const FileTree = struct {
     commit: ?[]const u8 = null,
     /// Its files, by path, in git's order.
     entries: []const TreeEntry = &.{},
-};
-
-/// What a file of a tree is, as its mode says.
-pub const TreeEntryKind = enum {
-    file,
-    executable,
-    /// A symbolic link, whose content is the path it points to.
-    link,
-    /// A submodule: a commit of another repository, with no content here.
-    submodule,
 };
 
 /// A file of a tree: its path from the top of the working tree, and what it is.

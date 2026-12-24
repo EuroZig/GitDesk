@@ -8,6 +8,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const t = @import("gitdesk_machine").types;
+const Mode = @import("index_entries.zig").Mode;
 
 const context = t.DiffHunk.context;
 
@@ -23,11 +24,27 @@ pub const Patch = struct {
     whole: bool = false,
     /// A line had bytes that are not UTF-8, which its text has replaced.
     not_utf8: bool = false,
+    /// What its file is, as the modes its headers name say: a link or a submodule where a side of
+    /// it is one, else what the last mode named says.
+    kind: t.TreeEntryKind = .file,
     /// The blobs of the old and the new file its `index` lines name, as long as git wrote them;
     /// null for a side that is no file. Of a file whose type changed, the deleted one's old blob
     /// and the added one's new blob.
     old_blob: ?[]const u8 = null,
     new_blob: ?[]const u8 = null,
+
+    /// A header of the patch names `mode`, of a side of its file.
+    fn namesMode(read: *Patch, mode: []const u8) void {
+        switch (read.kind) {
+            .link, .submodule => {},
+            .file, .executable => read.kind = switch (Mode.of(mode)) {
+                .file => .file,
+                .executable => .executable,
+                .link => .link,
+                .submodule => .submodule,
+            },
+        }
+    }
 };
 
 /// Reads a patch `git diff` wrote. A hunk holds the lines its header counts: an empty line among
@@ -105,10 +122,14 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
             read.binary = true;
         } else if (starts(line, "new file mode ") or starts(line, "deleted file mode ")) {
             read.whole = true;
+            read.namesMode(line[std.mem.findScalarLast(u8, line, ' ').? + 1 ..]);
+        } else if (starts(line, "old mode ") or starts(line, "new mode ")) {
+            read.namesMode(line[std.mem.findScalarLast(u8, line, ' ').? + 1 ..]);
         } else if (starts(line, "index ")) {
             // `index <old>..<new>`, and the mode where it didn't change.
             var words = std.mem.tokenizeScalar(u8, line["index ".len..], ' ');
             const ids = words.next() orelse continue;
+            if (words.next()) |mode| read.namesMode(mode);
             const dots = std.mem.find(u8, ids, "..") orelse continue;
             if (blob(ids[0..dots])) |id| read.old_blob = id;
             if (blob(ids[dots + 2 ..])) |id| read.new_blob = id;
@@ -364,6 +385,26 @@ test "the index lines of a patch name the blobs of the old and the new file" {
         "diff --git a/f b/f\nnew file mode 120000\nindex 0000..9e8f\n");
     try expectEqualStrings("1a2b", retyped.old_blob.?);
     try expectEqualStrings("9e8f", retyped.new_blob.?);
+}
+
+test "the modes of a patch say whether its file is a link or a submodule" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const kind = struct {
+        fn of(al: Allocator, text: []const u8) !t.TreeEntryKind {
+            return (try parse(al, text)).kind;
+        }
+    }.of;
+    try expectEqual(.file, try kind(a, "diff --git a/f b/f\nindex 1a2b..3c4d 100644\n--- a/f\n+++ b/f\n"));
+    try expectEqual(.submodule, try kind(a, "diff --git a/s b/s\nindex 1a2b..3c4d 160000\n--- a/s\n+++ b/s\n" ++
+        "@@ -1 +1 @@\n-Subproject commit 1a2b\n+Subproject commit 3c4d\n"));
+    try expectEqual(.link, try kind(a, "diff --git a/l b/l\nindex 1a2b..3c4d 120000\n--- a/l\n+++ b/l\n"));
+    try expectEqual(.link, try kind(a, "diff --git a/l b/l\nnew file mode 120000\nindex 0000..9e8f\n"));
+    try expectEqual(.executable, try kind(a, "diff --git a/r b/r\nold mode 100644\nnew mode 100755\n"));
+    // A file that became a link is a link, whichever side the patch names last.
+    try expectEqual(.link, try kind(a, "diff --git a/f b/f\ndeleted file mode 120000\nindex 1a2b..0000\n" ++
+        "diff --git a/f b/f\nnew file mode 100644\nindex 0000..9e8f\n"));
 }
 
 test "an expanded diff shows the changes, their context and the lines asked for" {

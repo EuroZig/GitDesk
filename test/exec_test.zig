@@ -659,6 +659,7 @@ test "an untracked link shows its target as git does, a folder's too, and a repo
     for ([_][2][]const u8{ .{ "to-file", "a.txt" }, .{ "to-folder", "folder" } }) |link| {
         const linked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = link[0] } }));
         try expectEqual(.text, linked.content);
+        try expectEqual(.link, linked.fileKind);
         try expectEqual(1, linked.hunks.len);
         try expectEqual(1, linked.hunks[0].lines.len);
         try expectEqual(.added, linked.hunks[0].lines[0].kind);
@@ -707,12 +708,44 @@ test "a file whose type changed is one diff, in the working tree and in a commit
 /// Expects `diff` to be of `a.txt`, a file of the line `a` that became a link to `b.txt`.
 fn expectTypeChanged(diff: t.LoadedDiff) !void {
     try expectEqual(.text, diff.content);
+    try expectEqual(.link, diff.fileKind);
     try expectEqual(2, diff.hunks.len);
     try expectEqual(.removed, diff.hunks[0].lines[0].kind);
     try expectEqualStrings("a", diff.hunks[0].lines[0].text);
     try expectEqual(.added, diff.hunks[1].lines[0].kind);
     try expectEqualStrings("b.txt", diff.hunks[1].lines[0].text);
     try expect(!diff.canExpand());
+}
+
+test "the diff of a link whose target changed and of a submodule with new commits says what the file is" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try coreSubmodule(s);
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    const cwd = std.Io.Dir.cwd();
+    try cwd.symLink(s.io, "old", try s.path("work/link"), .{});
+    _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
+    _ = try s.git("work", &.{ "add", "--", "link" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add the link and core" });
+    try s.remove("work/link");
+    try cwd.symLink(s.io, "new", try s.path("work/link"), .{});
+    try s.identify("work/libs/core");
+    try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
+    try s.write("work/a.txt", "b\n");
+
+    const link = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "link" } }));
+    try expectEqual(.link, link.fileKind);
+    try expectEqualStrings("old", link.hunks[0].lines[0].text);
+    try expect(!link.linesApplyOneByOne());
+    const core = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "libs/core" } }));
+    try expectEqual(.submodule, core.fileKind);
+    try expect(std.mem.startsWith(u8, core.hunks[0].lines[0].text, "Subproject commit "));
+    try expect(!core.linesApplyOneByOne());
+    const file = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
+    try expectEqual(.file, file.fileKind);
+    try expect(file.linesApplyOneByOne());
 }
 
 test "a diff that is longer than the cap is cut off" {

@@ -296,6 +296,16 @@ pub const DiffHunk = struct {
 /// Git LFS stores.
 pub const DiffContent = enum { text, binary, image, tooLong, lfs };
 
+/// What a file of a tree is, as its mode says.
+pub const TreeEntryKind = enum {
+    file,
+    executable,
+    /// A symbolic link, whose content is the path it points to.
+    link,
+    /// A submodule: a commit of another repository, with no content here.
+    submodule,
+};
+
 /// The sizes of the files a diff of a pointer of Git LFS stands for, in bytes: the old file's,
 /// null where the diff adds it, and the new file's, null where it deletes it.
 pub const LfsSizes = struct {
@@ -865,6 +875,9 @@ pub const LoadedDiff = struct {
     /// lines are no patch git applies, and none of them can be picked
     /// (docs/adr/index.md#0150).
     notUtf8: bool = false,
+    /// What the file is, as the modes its patch names say: a link or a submodule where a side of it
+    /// is one, whose lines are its target or its commit, which git applies whole or not at all.
+    fileKind: TreeEntryKind = .file,
     /// It was read hiding white space, and the file changes nothing but white space: it has no
     /// hunks (docs/decisions.md, "Hide Whitespace").
     onlyWhitespace: bool = false,
@@ -889,6 +902,16 @@ pub const LoadedDiff = struct {
     pub fn canExpand(diff: LoadedDiff) bool {
         for (diff.hunks) |hunk| if (hunk.growsUp or hunk.growsDown) return true;
         return false;
+    }
+
+    /// Its changed lines are a patch git applies one by one: lines of text, each in UTF-8, of a
+    /// file that is no link and no submodule (docs/adr/index.md#0150).
+    pub fn linesApplyOneByOne(diff: LoadedDiff) bool {
+        if (diff.content != .text or diff.notUtf8) return false;
+        return switch (diff.fileKind) {
+            .file, .executable => true,
+            .link, .submodule => false,
+        };
     }
 };
 

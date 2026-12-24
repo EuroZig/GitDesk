@@ -130,9 +130,11 @@ final class Windows: NSObject, NSMenuItemValidation {
     /// Asks the core to quit, which it takes whatever runs, the start among it: it saves the
     /// windows open, and ends the session once the calls that run have ended, which it says with
     /// `finished`. A quit on its way is not asked for again
-    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md). The editing of a
+    /// field ends in every window first, which applies it, as a window's close does.
     func quit() {
         if quitting { return }
+        for shell in open.values { shell.window.makeFirstResponder(nil) }
         app.send(gd_send_app_quit)
     }
 

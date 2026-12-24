@@ -1585,8 +1585,9 @@ printf '# A summary of fifty characters\nAdd: \n' > "$tmp/home/.gitmessage"
 git config --global commit.template '~/.gitmessage'
 open_repo
 # The settings' pane Templates: a new installation has the starter, selected, with the Message's
-# help under it; + adds a template, selected, whose name and message apply once left; − removes
-# the one selected (ADR 0292). The starter's type names its values (ADR 0315).
+# help under it; + adds a template, selected, whose name and message apply once left, and + applies
+# the Message still edited before it adds the next; − removes the one selected (ADR 0292). The
+# starter's type names its values (ADR 0315).
 types='feat|fix|build|chore|ci|docs|perf|refactor|revert|style|test'
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -1610,9 +1611,10 @@ rows settings.templates 1
 expect field:templateName New Template
 type field:templateName Fix
 leave field:templateName
-type field:templateText fix: \n\n# What broke\nBroke:
-leave field:templateText
 holds grep -Eq '"name": ?"Fix"' $tmp/state/state.json
+click field:templateText
+focused field:templateText
+type field:templateText fix: \n\n# What broke\nBroke:
 click settings.template.add
 rows settings.templates 2
 type field:templateName Docs

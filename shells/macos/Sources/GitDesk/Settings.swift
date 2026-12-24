@@ -255,22 +255,24 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The selection of the table is being set from an event, not by the user.
     private var applying = false
 
-    /// `ending` runs before + and − send their action: it ends the editing of a field beside the
-    /// list, which applies it to what it shows first. `height` is the list's with its buttons.
-    init(core: Core, kind: Kind, height: CGFloat = NameList.height, ending: @escaping () -> Void = {}) {
+    /// + and − end the editing of a field in the list's window before they send their action,
+    /// which applies it to what it shows first. `height` is the list's with its buttons.
+    init(core: Core, kind: Kind, height: CGFloat = NameList.height) {
         self.core = core
         self.kind = kind
-        add = ActionButton("", identifier: "settings.\(kind.one).add", stands: kind.add.action) {
-            ending()
-            core.send(kind.add.send)
-        }
-        remove = ActionButton("", identifier: "settings.\(kind.one).remove", stands: kind.remove.action) {
-            ending()
-            core.send(kind.remove.send)
-        }
+        add = ActionButton("", identifier: "settings.\(kind.one).add", stands: kind.add.action) {}
+        remove = ActionButton("", identifier: "settings.\(kind.one).remove", stands: kind.remove.action) {}
         view = borderedList(table, in: scroll, add: add, adding: kind.add.words,
                             remove: remove, removing: kind.remove.words)
         super.init()
+        add.run = { [unowned self] in
+            view.window?.makeFirstResponder(nil)
+            core.send(kind.add.send)
+        }
+        remove.run = { [unowned self] in
+            view.window?.makeFirstResponder(nil)
+            core.send(kind.remove.send)
+        }
         let nameColumn = NSTableColumn(identifier: .init("name"))
         nameColumn.resizingMask = .autoresizingMask
         table.addTableColumn(nameColumn)
@@ -491,8 +493,7 @@ final class CustomToolsSheet: DialogFrame {
     private let fields: [FormFields.Row]
 
     init(core: Core) {
-        var ending: () -> Void = {}
-        let list = NameList(core: core, kind: .customTools) { ending() }
+        let list = NameList(core: core, kind: .customTools)
         let fields = FormFields.of(GD_FORM_CustomToolsDialog, core: core)
         // The fields as wide as the column beside the list, and as tall as they are, at its top:
         // what height the list leaves goes to a space under them.
@@ -510,7 +511,6 @@ final class CustomToolsSheet: DialogFrame {
         self.list = list
         self.fields = fields
         super.init(core: core, body: [body], width: DialogFrame.wide)
-        ending = { [unowned self] in window.makeFirstResponder(nil) }
         cancel.isHidden = true
         window.cancelled = { [unowned self] in submit() }
     }

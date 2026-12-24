@@ -955,9 +955,10 @@ pub const Window = struct {
         const s = app.st();
         if (!s.remote) return .noRemote;
         if (!app.isPublished(s.branch)) return .unpublishedBranch;
-        const ahead = s.ahead > 0 or s.unpushedTags > 0;
-        if (ahead and s.behind > 0) return .diverged;
-        return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
+        // Commits on both sides alone diverge, as GitHub Desktop offers no force push where the
+        // branch is ahead by none: a tag that waits for the push leaves a branch behind behind.
+        if (s.behind > 0) return if (s.ahead > 0) .diverged else .behind;
+        return if (s.ahead > 0 or s.unpushedTags > 0) .ahead else .upToDate;
     }
 
     /// What the remote's button does once no call of the remote runs: the way

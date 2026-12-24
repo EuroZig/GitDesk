@@ -1373,6 +1373,33 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     try j.expectSteps(&.{ .@"Git.Push", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
 }
 
+test "a branch behind with a tag that waits for the push offers Pull and withholds Force Push" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    _ = try makeTag(j, "v2");
+    try j.answer(.@"Op.CreateTag", .{ .@"State.TagsToPush" = {} });
+    // No commit to push and two to pull: the branch is behind, not diverged, as GitHub Desktop
+    // offers no force push where it is ahead by none (docs/decisions.md).
+    const read = j.status(.{ .behind = 2, .commits = tagged(&.{"v2"}) });
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = read });
+    try expectEqual(1, j.app.st().unpushedTags);
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+    try expect(!try j.can(.@"remote.forcePush"));
+    try j.expectOffered(.@"remote.pull");
+    const behind = "The remote has commits the branch doesn't: pull them first";
+    try expectEqualStrings(behind, try j.why(.@"remote.push"));
+    const button = (try j.topModel(.HistoryView)).chrome.remote;
+    try expectEqual(.pull, button.action);
+    try expectEqualStrings("Pull origin", button.title);
+    // The pull leaves the tag waiting: the branch is then ahead by it, and pushes it.
+    j.send(.@"remote.primary", {});
+    try j.finishWith(.@"Op.Pull", j.status(.{ .commits = tagged(&.{"v2"}) }));
+    try expectEqual(1, j.app.st().unpushedTags);
+    try expectEqual(.ahead, j.state().repo.remoteStatus);
+    try expect(!try j.can(.@"remote.forcePush"));
+    try j.expectOffered(.@"remote.push");
+}
+
 test "a tag deleted waits no more, and one deleted that doesn't wait saves nothing" {
     const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{ "v1", "v2" } }} });
     defer j.destroy();

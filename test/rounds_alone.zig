@@ -130,7 +130,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .HistoryView, .action = .@"submodule.contextMenu" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"submodule.add.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"remoteMenu.toggle" } },
-    .{ .action = .{ .view = .HistoryView, .action = .@"remote.primary" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"remote.fetchAll" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"remote.forcePush" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"branch.review.open" } },

@@ -1642,6 +1642,125 @@ pub fn issueIn(read: t.Issues, id: []const u8) ?t.Issue {
     return read.issues[issueIndex(read, id) orelse return null];
 }
 
+/// The places of the issues read by their ids.
+pub const Index = std.StringHashMapUnmanaged(u32);
+
+/// The places of the issues of `read` by their ids, in `a`.
+pub fn indexOf(a: Allocator, read: t.Issues) Index {
+    var index: Index = .empty;
+    must(index.ensureTotalCapacity(a, @intCast(read.issues.len)));
+    for (read.issues, 0..) |issue, place| index.putAssumeCapacity(issue.id, @intCast(place));
+    return index;
+}
+
+/// Of each issue of `read` by its place, whether `parentError` and `blockerError` refuse it as the
+/// parent and as a blocker of the issue `of`, a new one for null: of one walk up the parents and
+/// one back along the blockers, in `a`.
+pub const Refused = struct {
+    parents: []const bool,
+    blockers: []const bool,
+
+    pub fn of(a: Allocator, read: t.Issues, index: *const Index, own: ?[]const u8) Refused {
+        const own_place: ?u32 = if (own) |id| index.get(id) else null;
+        return .{
+            .parents = refusedParents(a, read, index, own_place),
+            .blockers = if (own) |id| refusedBlockers(a, read, index, id) else noneRefused(a, read.issues.len),
+        };
+    }
+};
+
+fn noneRefused(a: Allocator, len: usize) []bool {
+    const out = must(a.alloc(bool, len));
+    @memset(out, false);
+    return out;
+}
+
+/// An issue is refused as the parent of the one at `own` where it or one above it is that one, or
+/// is done while that one is open: each issue's answer is its own or the one above it's, which a
+/// walk up takes once, and a loop someone else made gives each issue in it the answer of all.
+fn refusedParents(a: Allocator, read: t.Issues, index: *const Index, own: ?u32) []const bool {
+    const open = if (own) |i| read.issues[i].state == .open else true;
+    const Answer = enum { unknown, walking, fine, refused };
+    const answers = must(a.alloc(Answer, read.issues.len));
+    @memset(answers, .unknown);
+    const Walk = struct {
+        read: t.Issues,
+        own: ?u32,
+        open: bool,
+        fn itself(w: @This(), i: u32) bool {
+            return w.own == i or (w.open and w.read.issues[i].state == .closed);
+        }
+    };
+    const walk: Walk = .{ .read = read, .own = own, .open = open };
+    var path: std.ArrayList(u32) = .empty;
+    for (0..read.issues.len) |start| {
+        if (answers[start] != .unknown) continue;
+        path.clearRetainingCapacity();
+        var above = false;
+        var at: ?u32 = @intCast(start);
+        while (at) |i| switch (answers[i]) {
+            .unknown => {
+                answers[i] = .walking;
+                must(path.append(a, i));
+                at = if (read.issues[i].parent) |p| index.get(p) else null;
+            },
+            .fine, .refused => {
+                above = answers[i] == .refused;
+                break;
+            },
+            .walking => {
+                // A loop: from `i` on, the path goes round it.
+                const from = std.mem.findScalar(u32, path.items, i).?;
+                for (path.items[from..]) |j| above = above or walk.itself(j);
+                for (path.items[from..]) |j| answers[j] = if (above) .refused else .fine;
+                path.shrinkRetainingCapacity(from);
+                break;
+            },
+        };
+        var k = path.items.len;
+        while (k > 0) {
+            k -= 1;
+            const j = path.items[k];
+            above = above or walk.itself(j);
+            answers[j] = if (above) .refused else .fine;
+        }
+    }
+    const out = must(a.alloc(bool, read.issues.len));
+    for (out, answers) |*refused, answer| refused.* = answer == .refused;
+    return out;
+}
+
+/// An issue is refused as a blocker of `own` where it is `own`, or `own` blocks it, itself or
+/// through others: the issues found back along the blockers from those `own` blocks.
+fn refusedBlockers(a: Allocator, read: t.Issues, index: *const Index, own: []const u8) []const bool {
+    const n = read.issues.len;
+    // Of each issue, the places of the issues it blocks, from `starts[i]` to `starts[i + 1]`.
+    const starts = must(a.alloc(u32, n + 1));
+    @memset(starts, 0);
+    for (read.issues) |issue| for (issue.blockedBy) |b| if (index.get(b)) |at| {
+        starts[at + 1] += 1;
+    };
+    for (1..n + 1) |i| starts[i] += starts[i - 1];
+    const blocks = must(a.alloc(u32, starts[n]));
+    const filled = must(a.dupe(u32, starts[0..n]));
+    for (read.issues, 0..) |issue, place| for (issue.blockedBy) |b| if (index.get(b)) |at| {
+        blocks[filled[at]] = @intCast(place);
+        filled[at] += 1;
+    };
+    const refused = noneRefused(a, n);
+    var stack: std.ArrayList(u32) = .empty;
+    for (read.issues, 0..) |issue, place| if (contains(issue.blockedBy, own)) must(stack.append(a, @intCast(place)));
+    while (stack.pop()) |i| {
+        if (refused[i]) continue;
+        refused[i] = true;
+        for (blocks[starts[i]..starts[i + 1]]) |next| if (!refused[next]) must(stack.append(a, next));
+    }
+    for (read.issues, refused) |issue, *it| if (std.mem.eql(u8, issue.id, own)) {
+        it.* = true;
+    };
+    return refused;
+}
+
 /// Why the issue `id` of `read` can't be the parent of the issue `of`, a new one for null, which is
 /// open: it is not there, it is `of` or under it, or `of` is open and it is done or under an issue
 /// that is.
@@ -1681,6 +1800,47 @@ pub fn blockerError(a: Allocator, language: Language, read: t.Issues, of: ?[]con
         }
     }
     return null;
+}
+
+test "the parents and blockers refused of one walk are those each check refuses, loops among them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // a ← b ← c, c done; d ↔ e a loop of parents; f under the loop; g blocked by itself; b blocked
+    // by c, c by d, d by b: a loop of blockers; h blocked by one the issues read have none of.
+    const issue = struct {
+        fn of(id: []const u8, state: t.IssueState, parent: ?[]const u8, blocked_by: []const []const u8) t.Issue {
+            return .{
+                .id = id,
+                .shortId = id,
+                .title = id,
+                .state = state,
+                .description = "",
+                .author = .{ .name = "", .email = "", .time = 0 },
+                .parent = parent,
+                .blockedBy = blocked_by,
+            };
+        }
+    }.of;
+    const read: t.Issues = .{ .issues = &.{
+        issue("a", .open, null, &.{}),
+        issue("b", .open, "a", &.{"c"}),
+        issue("c", .closed, "b", &.{"d"}),
+        issue("d", .open, "e", &.{"b"}),
+        issue("e", .closed, "d", &.{}),
+        issue("f", .open, "d", &.{"a"}),
+        issue("g", .open, null, &.{"g"}),
+        issue("h", .closed, "c", &.{"x"}),
+    } };
+    const index = indexOf(a, read);
+    const owns: []const ?[]const u8 = &.{ "a", "b", "c", "d", "e", "f", "g", "h", "x", null };
+    for (owns) |own| {
+        const refused: Refused = .of(a, read, &index, own);
+        for (read.issues, refused.parents, refused.blockers) |other, parent, blocker| {
+            try std.testing.expectEqual(parentError(.english, read, own, other.id) != null, parent);
+            try std.testing.expectEqual(blockerError(a, .english, read, own, other.id) != null, blocker);
+        }
+    }
 }
 
 const no_facts: Facts = .{

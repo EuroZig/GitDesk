@@ -1003,18 +1003,19 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     const milestones = openMilestones(a, read.milestones, forms.idOf(v.milestone));
     const parent = forms.idOf(v.parent);
     const blocked_by = v.blockedBy orelse &.{};
+    const index = indexOf(a, read);
+    const refused: forms.Refused = .of(a, read, &index, null);
     var parents: std.ArrayList(Candidate) = .empty;
     const blockers = must(a.alloc(Candidate, read.issues.len));
-    for (read.issues, blockers) |issue, *blocker| {
-        if (forms.parentError(app.shared.language, read, null, issue.id) == null)
-            must(parents.append(a, .{ .issue = issue, .picked = core.optionalEql(parent, issue.id) }));
+    for (read.issues, blockers, refused.parents) |issue, *blocker, no_parent| {
+        if (!no_parent) must(parents.append(a, .{ .issue = issue, .picked = core.optionalEql(parent, issue.id) }));
         blocker.* = .{ .issue = issue, .picked = holdsId(blocked_by, issue.id) };
     }
     var blocked_titles: std.ArrayList([]const u8) = .empty;
-    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
+    for (blocked_by) |id| if (index.get(forms.trimmed(id))) |place|
         must(blocked_titles.append(a, read.issues[place].title));
     const refs = pickedRefs(a, v);
-    const parent_at = if (parent) |id| forms.issueIndex(read, id) else null;
+    const parent_at = if (parent) |id| index.get(id) else null;
     const parent_title: []const []const u8 = if (parent_at) |at| core.oneOf(a, read.issues[at].title) else &.{};
     return .{
         .title = app.words().new_issue,
@@ -1893,15 +1894,8 @@ fn blocked(read: t.Issues, index: *const Index, issue: t.Issue) bool {
     return false;
 }
 
-/// The places of the issues read by their ids.
-const Index = std.StringHashMapUnmanaged(u32);
-
-fn indexOf(a: Allocator, read: t.Issues) Index {
-    var index: Index = .empty;
-    must(index.ensureTotalCapacity(a, @intCast(read.issues.len)));
-    for (read.issues, 0..) |issue, place| index.putAssumeCapacity(issue.id, @intCast(place));
-    return index;
-}
+const Index = forms.Index;
+const indexOf = forms.indexOf;
 
 // ---- the graph ----
 
@@ -2471,14 +2465,14 @@ fn details(
     const milestones = openMilestones(a, read.milestones, issue.milestone);
     var parents: std.ArrayList(Candidate) = .empty;
     var blockers: std.ArrayList(Candidate) = .empty;
-    for (read.issues) |other| {
-        if (forms.parentError(app.shared.language, read, issue.id, other.id) == null) must(parents.append(a, .{
+    const refused: forms.Refused = .of(a, read, index, issue.id);
+    for (read.issues, refused.parents, refused.blockers) |other, no_parent, no_blocker| {
+        if (!no_parent) must(parents.append(a, .{
             .issue = other,
             .picked = core.optionalEql(issue.parent, other.id),
         }));
         const blocks_it = forms.contains(issue.blockedBy, other.id);
-        if (blocks_it or forms.blockerError(a, app.shared.language, read, issue.id, other.id) == null)
-            must(blockers.append(a, .{ .issue = other, .picked = blocks_it }));
+        if (blocks_it or !no_blocker) must(blockers.append(a, .{ .issue = other, .picked = blocks_it }));
     }
     const searched = app.formValues(.IssueForm);
     var blocks: std.ArrayList(t.IssueLink) = .empty;

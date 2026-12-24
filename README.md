@@ -1155,6 +1155,10 @@ Other build steps:
 - `zig build bench-issue-graph`: Measures what the layout of the graph of the issues costs with
   100, 500 and 1 000 issues, with their texts read and without (`bench/issue_graph_bench.zig`);
   `-Doptimize=ReleaseSafe` measures it as the app ships
+- `zig build bench-issue-page`: Measures what the issues' view model costs with an issue
+  selected, whose page offers the parents and the blockers it may take, and with none, and what
+  the sheet New Issue costs, with 500 to 5 000 issues (`bench/issue_page_bench.zig`);
+  `-Doptimize=ReleaseSafe` measures them as the app ships
 - `zig build bench-status`: Measures what a read of the status costs against real git with 50,
   500 and 5 000 commits of the history loaded, and each command it runs, in a repository of
   10 000 commits it makes, or in the one `zig build bench-status -- <folder>` names, which it

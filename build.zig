@@ -268,6 +268,12 @@ pub fn build(b: *std.Build) void {
         .name = "issue_graph_bench",
         .imports = app_imports,
     });
+    addBench(b, target, optimize, test_step, .{
+        .step = "bench-issue-page",
+        .description = "Measure what the page of an issue and the sheet New Issue cost among thousands of issues",
+        .name = "issue_page_bench",
+        .imports = app_imports,
+    });
 
     // The askpass helper git and ssh start to ask the person, a program of its own beside the core,
     // installed as `zig-out/bin/gitdesk-askpass`. A shell ships it and names it in the settings

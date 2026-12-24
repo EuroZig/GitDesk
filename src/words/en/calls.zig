@@ -64,6 +64,10 @@ notice_something_went_wrong: []const u8,
 /// failed, and where a commit went through and the close of the issue its message closes failed.
 issues_not_synced: []const u8,
 issue_not_closed: []const u8,
+/// What the notice says where git made a clone and a step of Git LFS failed after it:
+/// `git lfs install`, its hooks, or `git lfs pull`, its files.
+lfs_install_failed: []const u8,
+lfs_pull_failed: []const u8,
 
 /// The title of the alert of the app's error, which no window shows: what failed.
 error_open_page: []const u8,
@@ -428,6 +432,8 @@ pub const en: @This() = .{
     .notice_something_went_wrong = "Something went wrong",
     .issues_not_synced = "The issues were not synced",
     .issue_not_closed = "Couldn't close the issue #{[id]s}",
+    .lfs_install_failed = "The repository was cloned, but Git LFS couldn't install its hooks",
+    .lfs_pull_failed = "The repository was cloned, but Git LFS couldn't download its files",
 
     .error_open_page = "Couldn't Open the Page",
     .error_open_in_gitdesk = "Couldn't Open in GitDesk",

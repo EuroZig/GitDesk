@@ -134,6 +134,15 @@ pub fn issueNotClosed(app: *Window, op: M.Operation, call: u64, task: ?M.Task, i
     tell(app, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
 }
 
+/// The window of the call `call` opened a clone whose step of Git LFS `failure` failed after git
+/// made it: the notice says which step, and git-lfs's words of why, until another working tree
+/// opens.
+pub fn lfsFailed(app: *Window, call: u64, failure: t.LfsFailure) void {
+    const text = texts.lfsFailed(app.gpa, app.shared.language, failure);
+    const err: OpError = .{ .name = .@"Git.Failed", .cause = failure.cause };
+    tell(app, .{ .op = .@"Op.CloneRepository", .call = call, .err = err, .text = text });
+}
+
 /// A sync of the issues of the working tree shown went through: one that fails after it says so
 /// again, and the notice that the issues were not synced goes.
 pub fn issuesSynced(app: *Window) void {

@@ -26,6 +26,9 @@ pub fn Of(comptime M: type) type {
         /// window of the call takes once it is done, what it made or added, as its status names it
         /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         opens: ?[]const u8 = null,
+        /// Op.CloneRepository: the step of Git LFS that failed once git made the clone, which the
+        /// window that opens it says (`t.RemoteEnd.lfsFailed`).
+        lfs_failed: ?t.LfsFailure = null,
         /// Op.OpenWindow and Op.SwitchRepository: the repository with each working tree that may
         /// still open, the worktree it had open and then its own folder, the first of them being
         /// read. Op.RemoveRepository of another than the current one: the current one.

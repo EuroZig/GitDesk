@@ -823,6 +823,31 @@ test "a cancelled clone leaves the dialog open with its input" {
     try expectEqual(2, j.app.repositoryList().len);
 }
 
+test "a clone whose step of Git LFS failed opens with a notice that names the step and git-lfs's words" {
+    for ([_]t.LfsStep{ .install, .pull }) |step| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.send(.@"repository.clone.open", {});
+        j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/assets.git", .path = "/r" } });
+        j.send(.@"dialog.submit", {});
+        const cause = "batch response: Repository or object not found";
+        try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{ .lfsFailed = .{ .step = step, .cause = cause } } });
+        try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/assets", .changes = &.{} }));
+        try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+        // The clone opens, and the window that shows it says which step failed, and why.
+        try expectEqualStrings("/r/assets", j.app.current.get().?);
+        try j.expectStack(&.{.ChangesView});
+        const said = switch (step) {
+            .install => "The repository was cloned, but Git LFS couldn't install its hooks: " ++ cause,
+            .pull => "The repository was cloned, but Git LFS couldn't download its files: " ++ cause,
+        };
+        try expectEqualStrings(said, (try j.topModel(.ChangesView)).notice.?.text);
+        // Another repository opened leaves the notice behind.
+        try j.switchTo(journey.demo, j.status(.{}));
+        try expectEqual(null, (try j.topModel(.ChangesView)).notice);
+    }
+}
+
 /// The newest call of `op` runs up to `effect`, each step before it ending without a result, and
 /// is cancelled there: that step fails with `Cancelled`, and what is left of the call reads `left`.
 fn cancelAt(j: *Journey, op: journey.M.Operation, effect: journey.M.Effect, left: t.Status) !void {

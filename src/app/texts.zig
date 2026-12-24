@@ -244,6 +244,7 @@ pub const operationOf = calls.operationOf;
 pub const notice = calls.notice;
 pub const issuesNotSynced = calls.issuesNotSynced;
 pub const issueNotClosed = calls.issueNotClosed;
+pub const lfsFailed = calls.lfsFailed;
 pub const appErrorTitle = calls.appErrorTitle;
 pub const errorTitle = calls.errorTitle;
 pub const shellFailure = calls.shellFailure;

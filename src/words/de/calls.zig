@@ -54,6 +54,8 @@ pub fn de(comptime Area: type) Area {
         .notice_something_went_wrong = "Etwas ist schiefgegangen",
         .issues_not_synced = "Die Issues wurden nicht synchronisiert",
         .issue_not_closed = "Das Issue #{[id]s} konnte nicht geschlossen werden",
+        .lfs_install_failed = "Das Repository wurde geklont, aber Git LFS konnte seine Hooks nicht installieren",
+        .lfs_pull_failed = "Das Repository wurde geklont, aber Git LFS konnte seine Dateien nicht herunterladen",
 
         .error_open_page = "Seite konnte nicht geöffnet werden",
         .error_open_in_gitdesk = "Öffnen in GitDesk nicht möglich",

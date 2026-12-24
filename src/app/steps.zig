@@ -338,7 +338,14 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.OpenWindow" => if (call.params.repository) |repository| {
             // The window's start opens the repository the window was opened for.
             Always.at(.window_opens_what_it_was_opened_for, eql(app.opened_for.get().?, repository));
-            if (folds.takeHanded(app, repository)) return;
+            // The step of Git LFS that failed after the clone handed over, which the notice says
+            // once the window shows it.
+            const handed = app.handed.get();
+            const lfs_failed = if (handed) |h| if (h.lfsFailed) |f| uim.typed.clone(call.keep, f) else null else null;
+            if (folds.takeHanded(app, repository)) {
+                if (lfs_failed) |failed| app.lfsFailed(call.id, failed);
+                return;
+            }
             var candidates: std.ArrayList(t.OpenRepository) = .empty;
             openOrOwn(app, op, call, &candidates, repository);
             call.kept.candidates = candidates.items;
@@ -641,6 +648,11 @@ fn succeeded(
         }
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
         return .@"Git.GiveUp";
+    };
+    // git made the clone, and a step of Git LFS after it failed: the clone opens, and its window
+    // says which step failed, and why.
+    if (comptime effect == .@"Git.Clone") if (result.lfsFailed) |failed| {
+        kept.lfs_failed = uim.typed.clone(call.keep, failed);
     };
     // A pull fetched, and merged nothing, as changes are in the way of its merge, or git refused a
     // revert or a cherry-pick over changes in its way, and nothing moved: the status is read, and
@@ -1940,7 +1952,15 @@ fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: 
             if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
             if (folds.madeKnown(app, op, open)) return if (!call.stopping) folds.openedAgain(app);
             // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
-            return if (call.stopping) folds.listed(app, open, true) else folds.handOver(app, open, s);
+            if (call.stopping) return folds.listed(app, open, true);
+            folds.handOver(app, open, s);
+            // The window that opens a clone says the step of Git LFS that failed after it.
+            if (comptime op == .@"Op.CloneRepository") if (call.kept.lfs_failed) |failed| {
+                var handed = app.shared.handoff.get().?;
+                handed.lfsFailed = failed;
+                app.shared.handoff.set(app.gpa, handed);
+            };
+            return;
         }
         // A window that opens one the list doesn't hold, as a removal that ran before its start
         // forgot it, saved it first: the list holds it again, as the saved state does.

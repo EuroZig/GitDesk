@@ -866,10 +866,12 @@ fn renamedIn(
     return list;
 }
 
-/// A working tree a call read for a window that opens, and its status.
+/// A working tree a call read for a window that opens, and its status; of a clone, the step of Git
+/// LFS that failed after it, which the window's notice says.
 pub const Handoff = struct {
     open: t.OpenRepository,
     status: t.Status,
+    lfsFailed: ?t.LfsFailure = null,
 };
 
 /// The commit form of a working tree: its message, the options of its next commit, and amend mode.

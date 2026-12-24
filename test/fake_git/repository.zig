@@ -951,6 +951,9 @@ pub const Remote = struct {
     head: []const u8 = "main",
     /// A hook of it declines the deletion of a branch one time in three, by the seed.
     declines: bool = false,
+    /// It stores files with Git LFS, and this step of it fails in a clone of it once git made the
+    /// clone, which stays (`t.RemoteEnd.lfsFailed`).
+    lfs_fails: ?t.LfsStep = null,
     /// The issues pushed to it, where any were (`issues.zig`).
     issues: ?*@import("issuez").GitSim.World = null,
 };
@@ -1741,11 +1744,20 @@ pub fn addEmpty(world: *World, path: []const u8) !*Repo {
 
 /// A clone of the remote at `url` in `path`: it has the remote's branches as `origin`'s and
 /// its tags, and the branch of the remote's HEAD checked out, with its upstream there. A URL
-/// the world holds no remote at is one with a first commit.
+/// the world holds no remote at is one with a first commit, which one time in eight, by the seed
+/// and the URL, stores files with Git LFS whose step after a clone fails (`Remote.lfs_fails`).
 pub fn cloneOf(world: *World, path: []const u8, url: []const u8) !*Repo {
     const a = world.w();
     const remote = world.remoteAt(url) orelse made: {
         const remote = try world.makeRemote(url);
+        var hasher: std.hash.Wyhash = .init(world.seed);
+        hasher.update("lfs");
+        hasher.update(url);
+        remote.lfs_fails = switch (hasher.final() % 16) {
+            0 => .install,
+            1 => .pull,
+            else => null,
+        };
         const first = try world.makeCommit(.{
             .tree = &.{},
             .summary = "Initial commit",

@@ -177,6 +177,16 @@ pub fn issueNotClosed(a: Allocator, language: Language, short_id: []const u8, ca
     return because(a, language, what, cause);
 }
 
+/// What the notice says where git made a clone and the step of Git LFS `failure` names failed after
+/// it, with git-lfs's words of why. The text is allocated in `a`.
+pub fn lfsFailed(a: Allocator, language: Language, failure: t.LfsFailure) []const u8 {
+    const what: words.PlainId = switch (failure.step) {
+        .install => .lfs_install_failed,
+        .pull => .lfs_pull_failed,
+    };
+    return because(a, language, plain(language, what), failure.cause);
+}
+
 /// The title of the alert of the app's error, which no window shows: what failed, the call of
 /// `op`, one of the operations whose error can stay the app's, as `errorTitle` titles the error
 /// dialog.

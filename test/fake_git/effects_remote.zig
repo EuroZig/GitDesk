@@ -33,7 +33,18 @@ pub fn perform(
     subject: ?M.Subject,
 ) Error!M.ResultOf(effect) {
     switch (effect) {
-        .@"Git.Clone" => _ = try world.addNew(request.path, request.source),
+        // A step of Git LFS that fails after git made the clone leaves it, and the end names the
+        // step and git-lfs's words, as `lfs.installInClone` does.
+        .@"Git.Clone" => {
+            _ = try world.addNew(request.path, request.source);
+            const step = world.remoteAt(request.source).?.lfs_fails orelse return .{};
+            return .{ .lfsFailed = .{ .step = step, .cause = switch (step) {
+                .install => "Hook already exists: pre-push\n\nTo resolve this, either:\n" ++
+                    "  1: run `git lfs update --manual` for instructions on how to merge hooks.\n" ++
+                    "  2: run `git lfs update --force` to overwrite your hook.",
+                .pull => "batch response: Repository or object not found",
+            } } };
+        },
         // A URL gives the repository the remote of the request's name there, or sets the URL of
         // the one it has; no branch is published to it yet.
         .@"Git.SetRemote" => if (request.remoteUrl) |url| {

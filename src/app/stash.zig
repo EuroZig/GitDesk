@@ -92,8 +92,12 @@ pub fn stashFilesWanted(app: *const Window) ?[]const u8 {
     return entry.sha;
 }
 
-/// The files of a stash read take the place of those read before.
+/// The files of the stash selected read take the place of those read before. Those of another,
+/// read late, after a click selected the next, are dropped: the selected one's are read too, and
+/// may have arrived first.
 pub fn takeStashFiles(app: *Window, read: t.StashContents) void {
+    const entry = selectedStash(app) orelse return;
+    if (!eql(entry.sha, read.sha)) return;
     app.stash_area.files.set(app.gpa, read);
 }
 

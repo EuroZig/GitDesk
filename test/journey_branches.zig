@@ -2096,6 +2096,32 @@ test "a stash made outside is selected, its files read, restored on another bran
     try expectEqualStrings(journey.stash_sha, j.app.selectedStash().?.sha);
 }
 
+test "the files of a stash read after the next was selected leave the next one's shown" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const stashes: []const t.StashEntry = &.{ drafted, journey.stashOf("main", true) };
+    j.notify(.{ .status = j.status(.{ .stashes = stashes }) });
+    try j.showStash(journey.app_js_modified);
+    // A row selects the drafted stash, and another the branch's before the first read ended: the
+    // branch's are read first, the drafted one's late.
+    j.send(.@"stash.entry.select", .{ .sha = "d1d1d1d1" });
+    const late = try j.idOf(.@"Op.SelectStash");
+    j.send(.@"stash.entry.select", .{ .sha = journey.stash_sha });
+    try expect(try j.idOf(.@"Op.SelectStash") != late);
+    try j.answer(.@"Op.SelectStash", .{ .@"Git.StashEntryFiles" = .{
+        .sha = journey.stash_sha,
+        .files = journey.app_js_modified,
+    } });
+    const menu: []const t.ChangedFile = &.{.{ .path = "menu.md", .kind = .new }};
+    j.resolve(late, .{ .result = .{ .@"Git.StashEntryFiles" = .{ .sha = "d1d1d1d1", .files = menu } } });
+    // The stash selected shows its own files, and a file of them shows its diff, of that stash.
+    const model = try j.modelOf(.StashView);
+    try expectEqualStrings(journey.stash_sha, model.selected.?.sha);
+    try expectEqualStrings(journey.app_js_modified[0].path, model.files.?[0].path);
+    j.send(.@"stashFile.select", .{ .path = journey.app_js_modified[0].path });
+    try expectEqualStrings(journey.stash_sha, (try j.params(.@"Op.LoadDiff")).extent.plain.stash.sha);
+}
+
 test "a restore of a stash that went in a terminal is refused, and the newest is selected" {
     const j = try Journey.start(.{});
     defer j.destroy();

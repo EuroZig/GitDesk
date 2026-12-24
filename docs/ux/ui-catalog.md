@@ -608,7 +608,7 @@ together, by ⇧ and ⌘ in `ChangedFileList` (`changes.files.select`, with thei
 "3 files selected", the diff area's case `severalSelected`; no diff is read. A status that says one
 of them is no change, or a filter that hides it, takes it out of the selection, and the one left
 is selected alone, and its diff is read then: by the call that read the status, or after the
-filter by `Op.ReadDiffLeft`
+filter, or a box ticked that the filter then hides, by `Op.ReadDiffLeft`
 ([decisions](../decisions.md)).
 
 - `DiffHeader`

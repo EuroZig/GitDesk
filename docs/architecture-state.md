@@ -87,7 +87,7 @@ The library's rule, applied to GitDesk:
     ([ADR 0144](adr/index.md#0144)). Several changed files selected together are kept by their
     paths and read no diff (`Selection.changed_files`); a status or the filter that takes all but
     one of them away leaves that one selected alone, its diff read then by the call that read the
-    status, or after the filter by `Op.ReadDiffLeft`
+    status, or after the filter or a box ticked that the filter then hides by `Op.ReadDiffLeft`
 - The description of the one commit the history shows: whether it is expanded, and whether it is
   longer than its box collapsed
   - Owner: core (`Selection.description`, `src/app/selection.zig`); the measure is the shell's

@@ -3610,6 +3610,27 @@ test "a file that stops matching as it changes leaves the list at once" {
     try expectEqual(null, j.app.selection.file.get());
 }
 
+test "boxes unticked under Included that leave one of several selected read its diff" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = three_changed }) });
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .included });
+    j.send(.dismiss, {});
+    j.send(.@"changes.files.select", .{ .paths = &.{ "app.js", "notes.txt", "docs/old.md" } });
+    // One box unticked leaves the list, and the other two stay selected: nothing is read.
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    try expectEqualStrings("notes.txt docs/old.md", try selectedRows(j));
+    try j.expectRunning(&.{});
+    // A second leaves one alone, and its diff is read, as its selection would read it.
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    try expectEqualStrings("docs/old.md", try selectedRows(j));
+    try expectEqualStrings("docs/old.md", (try j.step(.@"Op.ReadDiffLeft", .@"Git.Diff")).extent.plain.working.path);
+    try j.answer(.@"Op.ReadDiffLeft", .{ .@"Git.Diff" = .{ .path = "docs/old.md", .hunks = two_hunks.hunks } });
+    try j.expectRunning(&.{});
+    try expectEqualStrings("docs/old.md", (try linesOf(try j.modelOf(.ChangesView))).path);
+}
+
 test "including all includes or leaves out the files that show, and leaves those the filter hides" {
     const j = try Journey.start(.{});
     defer j.destroy();

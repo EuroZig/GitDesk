@@ -322,8 +322,14 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
     },
     // Update which files/hunks/lines are included in the next commit: the changed files of an item
-    // that includes or leaves out several are its params (`ChangedFiles`).
-    .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.ChangedFiles },
+    // that includes or leaves out several are its params (`ChangedFiles`). Where the filter then
+    // hides all but one of the changed files selected together, the diff of that one is read.
+    .{
+        .name = .@"Op.UpdatePartialSelection",
+        .then = .to(.@"Op.ReadDiffLeft"),
+        .mode = .concurrent,
+        .params = t.ChangedFiles,
+    },
     // Set the text of the filter of the changed files, toggle one of its options, or clear it; where
     // it hides all but one of the changed files selected together, the diff of that one is read.
     .{

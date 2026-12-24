@@ -5297,6 +5297,13 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     try expectEqualStrings("/r/one", groups[0].repositories[0]);
     try expectEqual(1, groups[1].repositories.len);
     try expectEqualStrings("/r/two", groups[1].repositories[0]);
+    // A file of the GitDesk of one window names its current repository and no windows: that
+    // window opens, its path whole after the read returned.
+    try s.restart();
+    try s.write("state/state.json", "{\"current\":\"/r/one\"}");
+    const older = try s.call(.@"State.Read", null, {});
+    try expectEqual(1, older.windows.len);
+    try expectEqualStrings("/r/one", older.windows[0]);
 }
 
 test "the settings are saved with the state, and a prompt turned off stays off after a restart" {

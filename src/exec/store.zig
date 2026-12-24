@@ -72,11 +72,11 @@ pub const Saved = struct {
     }
 
     /// The repositories whose windows the start opens: those a quit saved, or the one a file that
-    /// names no windows names as current.
-    pub fn windowsToOpen(saved: *const Saved) []const []const u8 {
+    /// names no windows names as current, a list allocated in `arena`.
+    pub fn windowsToOpen(saved: *const Saved, arena: Allocator) Allocator.Error![]const []const u8 {
         if (saved.windows) |windows| return windows;
-        if (saved.current == null) return &.{};
-        return @as(*const [1][]const u8, &saved.current.?);
+        const current = saved.current orelse return &.{};
+        return arena.dupe([]const u8, &.{current});
     }
 };
 
@@ -159,7 +159,7 @@ pub const Store = struct {
     /// Writes `saved`, with no current repository: the file names the windows instead.
     fn write(store: *Store, arena: Allocator, io: Io, saved: Saved) Error!void {
         var written = saved;
-        written.windows = saved.windowsToOpen();
+        written.windows = try saved.windowsToOpen(arena);
         written.current = null;
         written.diff = onDisk(saved.diff);
         const options: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
@@ -668,16 +668,16 @@ test "a quit saves the windows open, and a file of one window opens the window o
     defer scratch.deinit();
     const arena = scratch.allocator();
     const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"current\":\"/r/one\"}", read_options);
-    try expectEqualStrings("/r/one", older.windowsToOpen()[0]);
+    try expectEqualStrings("/r/one", (try older.windowsToOpen(arena))[0]);
     const fresh = try std.json.parseFromSliceLeaky(Saved, arena, "{}", read_options);
-    try expectEqual(0, fresh.windowsToOpen().len);
+    try expectEqual(0, (try fresh.windowsToOpen(arena)).len);
     var saved = older;
     try saveWindows(&saved, arena, .{ .windows = &.{ "/r/two", "/r/one" } });
-    try expectEqual(2, saved.windowsToOpen().len);
-    try expectEqualStrings("/r/one", saved.windowsToOpen()[1]);
+    try expectEqual(2, (try saved.windowsToOpen(arena)).len);
+    try expectEqualStrings("/r/one", (try saved.windowsToOpen(arena))[1]);
     // None open at the quit: none opens again, whatever the file named as current.
     try saveWindows(&saved, arena, .{ .windows = &.{} });
-    try expectEqual(0, saved.windowsToOpen().len);
+    try expectEqual(0, (try saved.windowsToOpen(arena)).len);
 }
 
 test "a quit saves how the Issues of its windows are laid out, and a file without it shows the list" {

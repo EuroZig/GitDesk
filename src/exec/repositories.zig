@@ -19,7 +19,7 @@ pub fn readState(work: *Work) !t.SavedState {
     return .{
         .welcomeCompleted = saved.welcomeCompleted,
         .repositories = saved.repositories,
-        .windows = saved.windowsToOpen(),
+        .windows = try saved.windowsToOpen(work.arena),
         .issuesLayouts = saved.issuesLayouts,
         .aliases = saved.aliases,
         .remoteUrls = saved.remoteUrls,

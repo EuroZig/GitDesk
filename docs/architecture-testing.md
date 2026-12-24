@@ -687,8 +687,9 @@ held to the invariants alone, each round in English or German by its seed
 script once, with the tests named in the filters of the brief exploration in `build.zig`, those of
 `test/simulation_test.zig` and of the other files that run beside it, which explore nothing: each
 takes one situation of the machine, such as the seeds of a day, a change from outside beside a
-switch or a fetch told to stop, and checks what it must give. It takes half a minute in a slot
-(`tools/slot.sh test zig build test-fast`). The tests of the fake git alone and of the
+switch or a fetch told to stop, and checks what it must give. It takes four minutes in a slot
+after a change to the machine (`tools/slot.sh test zig build test-fast`), most of them the compile
+of the four binaries that hold the machine. The tests of the fake git alone and of the
 recorder run with the tests against git, in `zig build test` and `test-git`: their
 binary compiles the core with its executors, which would add more than half again to
 `test-fast`. A violation a change brings shows in the first messages of a seed

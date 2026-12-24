@@ -1014,7 +1014,7 @@ the macOS shell's layer, the parsers of git's output beside the executors, the t
 grammars and `zig build test-syntax`, which compares it on the grammars the app ships with the
 tokens of vscode-textmate in `test/syntax/`, the check that `THIRD_PARTY_NOTICES.md` holds the
 grammars' notices, the scripts of the simulation, and the exploration with two seeds and a small
-budget held to the invariants alone, in half a minute and with no git and no node. `zig build test-sim` runs the
+budget held to the invariants alone, in four minutes and with no git and no node. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
 first and `-Dseeds=…` runs again; a job of GitHub Actions runs it each day

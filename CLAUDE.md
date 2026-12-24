@@ -117,8 +117,9 @@ That commit is then tagged with the next release, `v0.1.0` for the first and the
 one more for each next, and the tag pushed (skill `milestone`).
 
 **A step** runs `tools/slot.sh test zig build test-fast`: the tests of the machine, the app
-core, its journeys, the layers, the executors' parsers and a brief exploration in half a
-minute, with no git. It runs no full suite and not the whole smoke test. Beside it:
+core, its journeys, the layers, the executors' parsers and a brief exploration in four
+minutes after a change to the machine, with no git. It runs no full suite and not the whole
+smoke test. Beside it:
 
 - a step that changes an executor runs the tests against real git of what it changed
   (`test/exec_test.zig`), those whose names hold the words of the filter, in a slot:

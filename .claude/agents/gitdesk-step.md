@@ -25,7 +25,7 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Edit with the Edit and Write tools. Hooks refuse `sed -i`, `perl -i` and python that writes.
 - Run `tools/slot.sh test zig build test-fast` as often as you like, in the background: the
   machine, the app core, its journeys, the executors' parsers, the layers and a brief
-  exploration, in half a minute once it has a slot. Where the brief says other agents build
+  exploration, in four minutes once it has a slot. Where the brief says other agents build
   side by side, run them on the kept rented server instead, from your worktree, in the
   background, as CLAUDE.md's "Commands" writes the line of `tools/cloud-run.sh -k dev`.
   `--fork` has no effect there. Never delete that server.

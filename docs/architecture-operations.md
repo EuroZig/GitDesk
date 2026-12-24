@@ -518,7 +518,8 @@ none crosses as JSON text.
   first page of a branch shown (`Git.Log {order}`), and every page after asks for the order its
   history was read in. A page of another order than the window's history is dropped; a status
   read in the order the options name starts the history over in it, and one of neither order
-  leaves the history's commits as they are.
+  leaves the history's commits as they are where they start with its HEAD, and starts the
+  history over in its own order where HEAD moved.
 - **The history of a branch.** The sidebar's model carries the local branches as a tree
   (`Sidebar.branches`): flat rows of `BranchRow`, a folder for each part of a name before a `/`,
   each row with its full ref as its `id` and the place of the row it is in as its `parent`, in

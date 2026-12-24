@@ -4429,3 +4429,55 @@ test "an order picked reads the history again in it, and what was read in the ot
     j.send(.@"history.loadMore", {});
     try expectEqual(.topology, (try j.params(.@"Op.LoadHistory")).order);
 }
+
+/// A session of `inLongHistory` with a status asked for by date, and the order changed to topology
+/// after it, whose own status read the commits with c68 second.
+fn reorderedWhileAStatusIsRead() !*Journey {
+    const j = try Journey.inLongHistory();
+    errdefer j.destroy();
+    j.send(.@"app.activated", {});
+    try expectEqual(.date, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).order);
+    j.send(.@"history.order.set", .{ .order = .topology });
+    try j.answer(.@"Op.SaveHistoryOptions", .{ .@"State.HistoryOptions" = {} });
+    const reordered = j.arena.allocator().dupe(t.CommitInfo, j.commits(70, 21)) catch @panic("out of memory");
+    std.mem.swap(t.CommitInfo, &reordered[1], &reordered[2]);
+    try j.answer(.@"Op.SaveHistoryOptions", .{
+        .@"Git.Status" = j.status(.{ .commits = reordered, .totalCommits = 70, .order = .topology }),
+    });
+    try expectEqual(.topology, j.app.history.order);
+    return j;
+}
+
+test "a status by date read after the order changed and HEAD moved starts the history over by date" {
+    const j = try reorderedWhileAStatusIsRead();
+    defer j.destroy();
+    // HEAD moved on to c71 before the status by date was read.
+    try j.answer(.@"Op.RefreshStatus", .{
+        .@"Git.Status" = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71 }),
+    });
+    try expectEqual(.date, j.app.history.order);
+    const list = (try j.topModel(.HistoryView)).commits.?;
+    try expectEqualStrings("c71", list.items[0].sha);
+    try expectEqualStrings("c70", list.items[1].sha);
+
+    // The next page continues it by date, and the next status by topology starts it over in that.
+    j.send(.@"history.loadMore", {});
+    try expectEqual(.date, (try j.params(.@"Op.LoadHistory")).order);
+    try j.answer(.@"Op.LoadHistory", .{ .@"Git.Log" = .{ .commits = j.commits(21, 2), .total = 71 } });
+    try expectEqual(70, (try j.topModel(.HistoryView)).commits.?.loaded);
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .order = .topology }) });
+    try expectEqual(.topology, j.app.history.order);
+    try expectEqual(50, (try j.topModel(.HistoryView)).commits.?.loaded);
+}
+
+test "a status by date read after the order changed where HEAD stayed leaves the history by topology" {
+    const j = try reorderedWhileAStatusIsRead();
+    defer j.destroy();
+    try j.answer(.@"Op.RefreshStatus", .{
+        .@"Git.Status" = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70 }),
+    });
+    try expectEqual(.topology, j.app.history.order);
+    const list = (try j.topModel(.HistoryView)).commits.?;
+    try expectEqualStrings("c70", list.items[0].sha);
+    try expectEqualStrings("c68", list.items[1].sha);
+}

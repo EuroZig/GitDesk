@@ -158,6 +158,15 @@ fn holdStatus(app: *Window, status: t.Status) void {
     app.status_index.reset(app.gpa, app.status.get().?, app.workTree().?);
 }
 
+/// Whether the commits loaded start with HEAD as `page`, the first page of a status, has it: they
+/// are at least as many and the first is its first, or, of a branch without a commit, there are
+/// none.
+fn startsWithHead(app: *const Window, page: []const t.CommitInfo) bool {
+    const loaded = app.history.commits.get() orelse return false;
+    if (page.len == 0) return loaded.len == 0;
+    return loaded.len >= page.len and eql(loaded[0].sha, page[0].sha);
+}
+
 /// The tags of the repository open that wait for its next push.
 pub fn tagsWaiting(app: *const Window) []const []const u8 {
     return app.shared.tagsWaiting(app.current.get() orelse return &.{});
@@ -216,11 +225,14 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     // after the read was asked for are as the page they came with read them.
     //
     // The commits are of the order they were read in: one of the order the history options name
-    // starts the history over in it where the commits loaded are of the other, and one read in
-    // the other before the options changed leaves them as they are.
+    // starts the history over in it where the commits loaded are of the other. One read in an
+    // order that is neither, asked for before the options changed, leaves them as they are where
+    // they start with HEAD as it has it, and starts the history over in its order where HEAD
+    // moved; the pages after it continue that order (`pagedOrder`), and the next status in the
+    // order chosen starts it over in that one.
     const loaded = app.loadedCommits();
     const ordered = status.order == app.history.order;
-    if (ordered or status.order == app.shared.history_options.order) {
+    if (ordered or status.order == app.shared.history_options.order or !startsWithHead(app, s.commits)) {
         const same_history = ordered and s.commits.len != 0 and startsWith(loaded, s.commits);
         // A move of commits by the keyboard ends once the commits listed change: those loaded
         // are kept, or more come after them (ADR 0184).

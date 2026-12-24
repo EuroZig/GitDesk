@@ -154,8 +154,10 @@ The library's rule, applied to GitDesk:
     saved state; the order each window's history was read in is the window's
     (`HistoryModel.order`, `branch_order`)
   - Why: An order picked reads the status of the window in it, and every other window takes it at
-    its next read; a page or a status read in another order than the history holds is dropped,
-    so the pages of a history are of one order
+    its next read; a page read in another order than the history holds is dropped; a status read
+    in the order the options name starts the history over in it, and one of neither keeps the
+    history where its HEAD stayed and starts it over in its own order where HEAD moved, so the
+    pages of a history are of one order
 
 ## Notices, errors and menus
 

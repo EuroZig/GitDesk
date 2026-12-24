@@ -487,8 +487,14 @@ pub fn urlOf(url: []const u8) ?Url {
             if (colon + 1 < rest.len) out.port = rest[colon + 1 ..];
         } else out.host = rest;
     } else {
-        // scp's: a colon before any slash, after more than one character.
-        const colon = std.mem.findScalar(u8, url, ':') orelse return null;
+        // scp's: a colon before any slash, after more than one character, and after the `]` of an
+        // address in brackets, `[::1]:r.git` and `git@[::1]:r.git`.
+        const open: ?usize = if (std.mem.startsWith(u8, url, "[")) 0 else if (std.mem.find(u8, url, "@[")) |at|
+            if (std.mem.findAny(u8, url[0..at], ":/") == null) at + 1 else null
+        else
+            null;
+        const from = if (open) |at| std.mem.findScalarPos(u8, url, at, ']') orelse return null else 0;
+        const colon = std.mem.findScalarPos(u8, url, from, ':') orelse return null;
         if (colon <= 1 or std.mem.findScalar(u8, url[0..colon], '/') != null) return null;
         var host = url[0..colon];
         if (std.mem.findScalarLast(u8, host, '@')) |at| {
@@ -525,7 +531,16 @@ test urlOf {
     try expectEqualStrings("git", scp.user.?);
     try expectEqualStrings("github.com", scp.address);
     try expectEqualStrings("github.com", scp.host);
+    const scp_v6 = urlOf("git@[::1]:r.git").?;
+    try expectEqualStrings("git", scp_v6.user.?);
+    try expectEqualStrings("[::1]", scp_v6.address);
+    try expectEqualStrings("::1", scp_v6.host);
+    const bare_v6 = urlOf("[::1]:r.git").?;
+    try expectEqual(null, bare_v6.user);
+    try expectEqualStrings("[::1]", bare_v6.address);
+    try expectEqualStrings("::1", bare_v6.host);
     try expectEqualStrings("example.com", urlOf("example.com:r.git").?.address);
+    try expectEqualStrings("example.com", urlOf("example.com:ada@[x]:r.git").?.host);
     try expectEqualStrings("", urlOf("https://@example.com").?.user.?);
     try expectEqual(null, urlOf("/tmp/r.git"));
     try expectEqual(null, urlOf("file:///tmp/r.git"));
@@ -1065,9 +1080,15 @@ pub const patch_index_file = "GITDESK_PATCH_INDEX";
 pub const patch_paths_file = "GITDESK_PATCH_PATHS";
 pub const patch_lines_file = "GITDESK_PATCH_LINES";
 
+/// The file of the git folder that holds the steps of a rewrite for git's sequence editor
+/// (`rewrite.zig`).
+pub const steps_file = "GITDESK_REBASE_STEPS";
+
 /// All the files GitDesk writes in the git folder, which the watcher takes for no change
 /// (`watcher.noise`).
-pub const own_files = [_][]const u8{ patch_file, paths_file, patch_index_file, patch_paths_file, patch_lines_file };
+pub const own_files = [_][]const u8{
+    patch_file, paths_file, patch_index_file, patch_paths_file, patch_lines_file, steps_file,
+};
 
 /// Reports the last progress line that is complete in `text` after
 /// `from`, and returns where the next one starts. git ends a progress line

@@ -265,10 +265,10 @@ pub const GitFolder = enum {
 /// it changes, what git keeps of another working tree in its own git folder but its `HEAD`, which
 /// says its branch, and `locked`, which the status reads of it: its index, its `FETCH_HEAD` and
 /// what waits in it, a linked worktree's in `worktrees/<name>` and the main working tree's at the
-/// top of the shared folder; and the files of GitDesk's own, the patches and paths it hands git
-/// and the index, paths and lines a patch of the changes is made with (`git.own_files`). The log
-/// of the stash is the stash's list, and the `FETCH_HEAD` of the working tree watched the time of
-/// its last fetch: no noise.
+/// top of the shared folder; and the files of GitDesk's own, the patches, paths and steps of a
+/// rewrite it hands git and the index, paths and lines a patch of the changes is made with
+/// (`git.own_files`). The log of the stash is the stash's list, and the `FETCH_HEAD` of the
+/// working tree watched the time of its last fetch: no noise.
 pub fn noise(folder: GitFolder, inside: []const u8) bool {
     if (inside.len == 0 or std.mem.endsWith(u8, inside, ".lock")) return true;
     for (git_file.own_files) |file| if (std.mem.eql(u8, inside, file)) return true;
@@ -329,8 +329,8 @@ test "what git writes beside a change is noise, and the change is not" {
 
 test "the files GitDesk writes in the git folder are noise, and a name beside them is not" {
     const own = [_][]const u8{
-        "GITDESK_PATCH",       "GITDESK_PATHS",            "GITDESK_PATCH_INDEX", "GITDESK_PATCH_PATHS",
-        "GITDESK_PATCH_LINES", "GITDESK_PATCH_INDEX.lock",
+        "GITDESK_PATCH",       "GITDESK_PATHS",        "GITDESK_PATCH_INDEX",      "GITDESK_PATCH_PATHS",
+        "GITDESK_PATCH_LINES", "GITDESK_REBASE_STEPS", "GITDESK_PATCH_INDEX.lock",
     };
     for ([_]GitFolder{ .own, .shared }) |folder| {
         for (own) |inside| try std.testing.expect(noise(folder, inside));

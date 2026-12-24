@@ -22,7 +22,7 @@ const t = shared.t;
 /// The file of the git folder the steps of the rebase are written to, and the variable of the
 /// environment that holds its path. The calls of a repository that change it run one at a time,
 /// so one name serves them all.
-const steps_file = "GITDESK_REBASE_STEPS";
+const steps_file = @import("git.zig").steps_file;
 
 /// The sequence editor, with git's file of the steps after it, which copies the steps over it.
 const sequence_editor = "f() { cat \"$" ++ steps_file ++ "\" > \"$1\"; }; f";

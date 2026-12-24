@@ -66,7 +66,8 @@ fn patch(
 /// files, which it lists.
 ///
 /// An expanded diff is cut out of the patch of the whole file: the changes,
-/// the context around them and the lines the request names.
+/// the context around them and the lines the request names. Where that patch is longer than
+/// `diff_cap`, an expanded diff and the whole file are the plain diff, with no hunk that grows.
 ///
 /// While the request hides white space, every patch is read with `-w`, the one with a line more
 /// of context too; a file that changes nothing but white space has a patch that names no file.
@@ -141,8 +142,20 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         },
     };
 
+    // Where the patch of the whole file is too long to read, the diff is the plain one, and no
+    // hunk of it grows.
+    var whole_too_long = false;
     const output = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
-        error.OutputTooLong => return .{ .path = file, .content = .tooLong },
+        error.OutputTooLong => if (request.extent == .plain)
+            return .{ .path = file, .content = .tooLong }
+        else plain: {
+            whole_too_long = true;
+            args.items[lines_at] = context;
+            break :plain r.execLimited(args.items, diff_cap) catch |plain_e| switch (plain_e) {
+                error.OutputTooLong => return .{ .path = file, .content = .tooLong },
+                else => |other| return other,
+            };
+        },
         else => |other| return other,
     };
     // `git diff --no-index` says that the file differs with exit code 1, and that it couldn't
@@ -188,7 +201,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         try namedShowingWhitespace(r, args.items, lines_at);
     loaded.hunks = read.hunks;
     // A file that is new or deleted is shown whole, and so is the whole file: no hunk grows.
-    if (!read.whole) switch (request.extent) {
+    if (!read.whole and !whole_too_long) switch (request.extent) {
         .plain => {
             // Where the lines of the last hunk can't tell whether the file goes on after it, the
             // same patch with a line more of context can.

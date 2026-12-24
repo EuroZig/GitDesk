@@ -143,10 +143,11 @@ pub const DiffHunk = struct {
     lines: []const DiffLine,
     /// A line of the file right above the hunk is not shown: it is not at the first line, nor
     /// right under the hunk before it. False in the diff of a file that is new or deleted, which
-    /// shows it whole.
+    /// shows it whole, and in one whose patch of the whole file is too long to read, which can't
+    /// show more of it.
     growsUp: bool = false,
     /// A line of the file right below the hunk is not shown: it is not at the last line, nor
-    /// right above the hunk after it.
+    /// right above the hunk after it. False where `growsUp` is for the whole file.
     growsDown: bool = false,
 
     /// The lines of context git shows around a change.

@@ -731,6 +731,37 @@ test "a diff that is longer than the cap is cut off" {
     try expectEqual(0, capped.hunks.len);
 }
 
+test "a hunk grown in a file whose whole patch is longer than the cap is the plain diff, which grows no more" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const line = "a line of a file that grows far beyond what a diff view shows\n";
+    const count = 5 * 1024 * 1024 / line.len;
+    const text = try s.arena().alloc(u8, count * line.len);
+    for (0..count) |i| @memcpy(text[i * line.len ..][0..line.len], line);
+    try s.commitFile("work", "big.txt", text, "Add a big file");
+    const middle = count / 2 * line.len;
+    text[middle] = 'A';
+    try s.write("work/big.txt", text);
+
+    const working: t.DiffOf = .{ .working = .{ .path = "big.txt" } };
+    const plain = try s.call(.@"Git.Diff", repo, plainDiff(working));
+    try expectEqual(.text, plain.content);
+    try expect(plain.canExpand());
+    try expectEqual(1, plain.hunks.len);
+    try expectEqual(8, plain.hunks[0].lines.len);
+    const new_line: u32 = @intCast(count / 2 + 1);
+    const shown = [_]t.LineSpan{.{ .from = new_line - 23, .to = new_line - 4 }};
+    for ([_]t.DiffRequest{ expandedDiff(working, &shown), wholeDiff(working) }) |request| {
+        const grown = try s.call(.@"Git.Diff", repo, request);
+        try expectEqual(.text, grown.content);
+        try expect(!grown.canExpand());
+        try expectEqual(1, grown.hunks.len);
+        try expectEqualStrings(plain.hunks[0].header, grown.hunks[0].header);
+        try expectEqual(plain.hunks[0].lines.len, grown.hunks[0].lines.len);
+    }
+}
+
 /// The read `of` asks for, hiding white space.
 fn hidingWhitespace(of: t.DiffRequest) t.DiffRequest {
     var hiding = of;

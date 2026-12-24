@@ -704,8 +704,8 @@ pub const Maker = struct {
     /// commits selected (test/journey_history.zig, "a commit's menu offers the items of one commit
     /// alone while one is selected"), but that of Save as Patch…, which acts on the selection and
     /// reads the menu's own commit, which it always has. The menu of an entry of the reflog shares
-    /// the menu bar's condition of Reset to Entry too, and holds its entry's commit as its param, so
-    /// it never says no entry is named.
+    /// the menu bar's conditions of Reset to Entry and Create Branch from Entry too, and holds its
+    /// entry's commit as its param, so it never says no entry is named.
     /// The machine's relations rule out the reasons of HEAD off a branch in Stashed Changes, and
     /// that of no change in the menu of a changed file, which are no points
     /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). The menu of a file
@@ -759,6 +759,7 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .fileForDiffTool = .notOne } } },
         .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .fileForDiffTool = .notCompared } } },
         .{ .reason = .{ .view = .ReflogEntryContextMenu, .reason = .{ .canResetToEntry = .noEntry } } },
+        .{ .reason = .{ .view = .ReflogEntryContextMenu, .reason = .{ .canBranchFromEntry = .noEntry } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .moving } } },
@@ -766,6 +767,7 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsHead = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canBranchFromCommit = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canEditMessage = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canAutosquash = .moving } } },

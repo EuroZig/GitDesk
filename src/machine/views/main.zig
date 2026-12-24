@@ -188,7 +188,7 @@ pub fn commitActions(comptime reorder: uim.def.Action, comptime save_patch: uim.
         .{
             .name = .@"commit.createBranch",
             .do = .to(.CreateBranchDialog),
-            .when = .oneCommitSelected,
+            .when = .canBranchFromCommit,
             .given = t.SelectedStart,
         },
         .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected, .given = commit },
@@ -545,7 +545,7 @@ pub const views: []const uim.def.View = &.{
             .{
                 .name = .@"reflog.createBranch",
                 .do = .to(.CreateBranchDialog),
-                .when = .entrySelected,
+                .when = .canBranchFromEntry,
                 .given = t.SelectedStart,
             },
             .{

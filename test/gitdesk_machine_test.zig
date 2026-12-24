@@ -82,7 +82,6 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
     .{ .repositoryOpen, "fails only in the list of repositories over the blank slate, a menu" },
     .{ .reviewHasPicks, "the review's Delete is dimmed while no branch is picked" },
-    .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
     .{ .shipsCommandLineTool, "a shell ships the tool in its bundle: only a run outside one has none" },
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },

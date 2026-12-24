@@ -225,8 +225,9 @@ pub fn Of(comptime M: type) type {
         // What takes a local branch, the one of a row's menu, else the current one. A row's menu
         // names a branch with a commit, which `tip` doesn't say.
 
-        /// New Branch… needs a commit to start the branch at, and no rebase that waits, as GitHub
-        /// Desktop's `create-branch` item.
+        /// New Branch… needs a commit to start the branch at, and nothing that waits, which git
+        /// refuses the checkout of the new branch beside (`switchRefused`); GitHub Desktop's
+        /// `create-branch` item is withheld during a rebase alone.
         pub fn canCreateBranch(
             view: View,
             tip: t.Tip,
@@ -234,8 +235,38 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.CreateBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (operation == .rebase) return .{ .no = .rebasing };
+            if (switchRefused(operation)) return .{ .no = .waiting };
             if (tip == .unborn) return .{ .no = .unborn };
+            return .yes;
+        }
+
+        /// git refuses a switch while anything waits, a rebase and a `git am` as a merge
+        /// (test/fake_git_test.zig, "… and a switch doesn't"): a checkout, a new branch, which is
+        /// checked out, and the deletion of the current branch, which switches to the default
+        /// branch first, wait until it is continued or aborted, as a rebase does (docs/decisions.md).
+        fn switchRefused(operation: ?t.Operation) bool {
+            return operation != null;
+        }
+
+        /// A row's checkout, of a local branch or a remote's: a repository is open, and nothing
+        /// waits (`switchRefused`).
+        pub fn canCheckOut(view: View, operation: ?t.Operation, open: bool) uim.Holds(t.CheckoutWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (switchRefused(operation)) return .{ .no = .waiting };
+            return .yes;
+        }
+
+        /// Check Out of the Branch menu and of a row's menu: nothing waits (`switchRefused`), and a
+        /// branch is selected, by a row's menu or by the history, which is not the current one.
+        pub fn canCheckOutSelected(
+            view: View,
+            selectedIsCurrent: ?bool,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.CheckoutSelectedWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (switchRefused(operation)) return .{ .no = .waiting };
+            if (selectedIsCurrent != false) return .{ .no = .notOther };
             return .yes;
         }
 
@@ -258,18 +289,23 @@ pub fn Of(comptime M: type) type {
         }
 
         /// The default branch can't be deleted, nor the current branch off a branch with a commit, as
-        /// GitHub Desktop's `delete-branch` item.
+        /// GitHub Desktop's `delete-branch` item, nor while anything waits, which git refuses the
+        /// switch to the default branch beside (`switchRefused`); a row's menu deletes its own
+        /// branch, which is the current one where `selectedIsCurrent`.
         pub fn canDeleteBranch(
             view: View,
             actsOnDefaultBranch: bool,
+            selectedIsCurrent: ?bool,
             tip: t.Tip,
             operation: ?t.Operation,
             open: bool,
         ) uim.Holds(t.DeleteBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (actsOnDefaultBranch) return .{ .no = .defaultBranch };
-            if (view == .BranchContextMenu) return .yes;
-            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.DeleteBranchWithheld, off) };
+            if (view != .BranchContextMenu) {
+                if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.DeleteBranchWithheld, off) };
+            } else if (selectedIsCurrent != true) return .yes;
+            if (switchRefused(operation)) return .{ .no = .waiting };
             return .yes;
         }
 
@@ -371,11 +407,6 @@ pub fn Of(comptime M: type) type {
         /// refuses while a merge or a cherry-pick waits.
         pub fn branchIsNotDefault(branchIsDefault: bool, tip: t.Tip, operation: ?t.Operation, open: bool) bool {
             return open and tip == .branch and !branchIsDefault and !mergeRefused(operation);
-        }
-
-        /// A branch is selected, by a row's menu or by the history, and it is not the current one.
-        pub fn selectedNotCheckedOut(selectedIsCurrent: ?bool, open: bool) bool {
-            return open and selectedIsCurrent == false;
         }
 
         /// The branch a row's checkout names is the one checked out, or the remote's branch it
@@ -860,15 +891,18 @@ pub fn Of(comptime M: type) type {
         /// The menu of an entry of the reflog is of a commit the reflog read holds.
         pub const entryListed = whileOpen;
 
-        /// An entry of the reflog is named: the one selected, which the menu bar's item is given.
-        pub fn entrySelected(sha: ?[]const u8) uim.Holds(t.EntryWithheld) {
-            return if (sha == null) .{ .no = .noEntry } else .yes;
-        }
-
         /// An entry of the reflog is named, and nothing waits, which git refuses a reset --keep in
         /// the middle of.
-        pub fn canResetToEntry(sha: ?[]const u8, operation: ?t.Operation) uim.Holds(t.ResetToEntryWithheld) {
+        pub fn canResetToEntry(sha: ?[]const u8, operation: ?t.Operation) uim.Holds(t.EntryWithheld) {
             if (operation != null) return .{ .no = .waiting };
+            if (sha == null) return .{ .no = .noEntry };
+            return .yes;
+        }
+
+        /// An entry of the reflog is named, and nothing waits, which git refuses the checkout of the
+        /// branch made at it beside (`switchRefused`).
+        pub fn canBranchFromEntry(sha: ?[]const u8, operation: ?t.Operation) uim.Holds(t.EntryWithheld) {
+            if (switchRefused(operation)) return .{ .no = .waiting };
             if (sha == null) return .{ .no = .noEntry };
             return .yes;
         }
@@ -1094,11 +1128,30 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// The commit named is not HEAD: it is checked out.
-        pub fn commitIsNotHead(sha: ?[]const u8, head: ?bool, isMoving: bool) uim.Holds(t.CheckoutCommitWithheld) {
+        /// The commit named is not HEAD, and nothing waits (`switchRefused`): it is checked out.
+        pub fn commitIsNotHead(
+            sha: ?[]const u8,
+            head: ?bool,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.CheckoutCommitWithheld) {
             if (isMoving) return .{ .no = .moving };
+            if (switchRefused(operation)) return .{ .no = .waiting };
             if (sha == null) return .{ .no = .notOne };
             if (head == true) return .{ .no = .head };
+            return .yes;
+        }
+
+        /// One commit is named, and nothing waits (`switchRefused`): a branch is made at it, and
+        /// checked out.
+        pub fn canBranchFromCommit(
+            sha: ?[]const u8,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.BranchFromCommitWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (switchRefused(operation)) return .{ .no = .waiting };
+            if (sha == null) return .{ .no = .notOne };
             return .yes;
         }
 

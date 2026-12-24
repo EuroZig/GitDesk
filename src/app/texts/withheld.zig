@@ -155,21 +155,41 @@ fn continueOrAbortFirst(a: Allocator, language: Language, operation: ?t.Operatio
     return say(a, language, .continue_or_abort_first, .{ .operation = named.object });
 }
 
-/// Why New Branch… is not offered.
-pub fn createBranchWithheld(language: Language, reason: t.CreateBranchWithheld) []const u8 {
-    return plain(language, switch (reason) {
-        .noRepository => .no_repository_open,
-        .rebasing => .rebase_waits,
-        .unborn => .unborn_new_branch,
-    });
+/// Why New Branch… is not offered, with the `operation` that waits.
+pub fn createBranchWithheld(
+    a: Allocator,
+    language: Language,
+    reason: t.CreateBranchWithheld,
+    operation: ?t.Operation,
+) []const u8 {
+    return switch (reason) {
+        .noRepository => plain(language, .no_repository_open),
+        .waiting => continueOrAbortFirst(a, language, operation),
+        .unborn => plain(language, .unborn_new_branch),
+    };
 }
 
-/// Why Create Branch from Entry… and Reset to Entry… of the menu bar are not offered, with the
-/// `operation` that waits. The reasons of Create Branch from Entry… are among those of a reset.
+/// Why a checkout of a branch is not offered, with the `operation` that waits. The reasons of a
+/// row's checkout are among those of Check Out of a menu.
+pub fn checkoutWithheld(
+    a: Allocator,
+    language: Language,
+    reason: t.CheckoutSelectedWithheld,
+    operation: ?t.Operation,
+) []const u8 {
+    return switch (reason) {
+        .noRepository => plain(language, .no_repository_open),
+        .notOther => plain(language, .select_other_branch),
+        .waiting => continueOrAbortFirst(a, language, operation),
+    };
+}
+
+/// Why Create Branch from Entry… and Reset to Entry… are not offered, with the `operation` that
+/// waits.
 pub fn entryWithheld(
     a: Allocator,
     language: Language,
-    reason: t.ResetToEntryWithheld,
+    reason: t.EntryWithheld,
     operation: ?t.Operation,
 ) []const u8 {
     return switch (reason) {
@@ -239,15 +259,21 @@ pub fn worktreeRenameWithheld(language: Language, reason: t.WorktreeRenameWithhe
     });
 }
 
-/// Why Delete… of the current branch is not offered.
-pub fn deleteBranchWithheld(language: Language, reason: t.DeleteBranchWithheld) []const u8 {
-    return plain(language, switch (reason) {
-        .noRepository => .no_repository_open,
-        .rebasing => .rebase_waits,
-        .detached => .detached_delete,
-        .unborn => .no_commits_yet,
-        .defaultBranch => .default_undeletable,
-    });
+/// Why Delete… of the current branch is not offered, with the `operation` that waits.
+pub fn deleteBranchWithheld(
+    a: Allocator,
+    language: Language,
+    reason: t.DeleteBranchWithheld,
+    operation: ?t.Operation,
+) []const u8 {
+    return switch (reason) {
+        .noRepository => plain(language, .no_repository_open),
+        .rebasing => plain(language, .rebase_waits),
+        .detached => plain(language, .detached_delete),
+        .unborn => plain(language, .no_commits_yet),
+        .defaultBranch => plain(language, .default_undeletable),
+        .waiting => continueOrAbortFirst(a, language, operation),
+    };
 }
 
 /// Why Restack is not offered, with the `operation` that waits
@@ -405,11 +431,11 @@ pub fn selectedCommitsWithheld(
 /// The reasons of the conditions of the commits selected, each of them one case or more of
 /// `SelectedCommitsReason`.
 const selected_commits_reasons = [_]type{
-    t.OneCommitWithheld,  t.RevertWithheld,         t.CherryPickWithheld,
-    t.AmendWithheld,      t.CheckoutCommitWithheld, t.ResetWithheld,
-    t.TagWithheld,        t.PatchWithheld,          t.ReorderWithheld,
-    t.SquashWithheld,     t.EditMessageWithheld,    t.FixupWithheld,
-    t.AutosquashWithheld,
+    t.OneCommitWithheld,  t.RevertWithheld,           t.CherryPickWithheld,
+    t.AmendWithheld,      t.CheckoutCommitWithheld,   t.ResetWithheld,
+    t.TagWithheld,        t.PatchWithheld,            t.ReorderWithheld,
+    t.SquashWithheld,     t.EditMessageWithheld,      t.FixupWithheld,
+    t.AutosquashWithheld, t.BranchFromCommitWithheld,
 };
 
 /// The cases of the reasons of the commits selected, which share their names: each is a case of

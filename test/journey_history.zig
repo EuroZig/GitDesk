@@ -4335,7 +4335,8 @@ test "a branch is made from an entry of the reflog, and the current branch reset
     try j.expectStack(&.{.ReflogView});
 }
 
-test "the menu of an entry of the reflog withholds Reset while a merge waits, and says why" {
+test "the menu of an entry of the reflog withholds Reset and Create Branch while a merge waits, and says why" {
+    // The branch made at the entry is checked out, which git refuses while the merge waits.
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .operation = .merge, .mergedBranch = "feature-x" }) });
@@ -4343,7 +4344,8 @@ test "the menu of an entry of the reflog withholds Reset while a merge waits, an
     try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
     j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
     try j.expectStack(&.{ .ReflogView, .ReflogEntryContextMenu });
-    try expect(try j.can(.@"reflog.createBranch"));
+    try expectEqual(.waiting, (try j.withheld(.@"reflog.createBranch")).?.reason.canBranchFromEntry);
+    try expectEqualStrings("Continue or abort the merge first", try j.why(.@"reflog.createBranch"));
     try expectEqual(.waiting, (try j.withheld(.@"reflog.reset")).?.reason.canResetToEntry);
 }
 

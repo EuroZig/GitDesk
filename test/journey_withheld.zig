@@ -17,9 +17,10 @@ const why = Journey.why;
 
 /// The states of the repository each reason of the global actions' conditions is given in: no
 /// remote; a branch not published; ahead, behind and diverged; up to date with no changes; HEAD
-/// detached with changes; a rebase that waits; a branch without a commit that is not the default
-/// one. Those on a branch with a commit have a stash, which the stashed changes' view requires;
-/// the others have none, as only a branch with a commit has one (ADR 0247).
+/// detached with changes; a rebase that waits; a merge that waits on a branch that is not the
+/// default one, whose checkouts and deletion wait for it; a branch without a commit that is not the
+/// default one. Those on a branch with a commit have a stash, which the stashed changes' view
+/// requires; the others have none, as only a branch with a commit has one (ADR 0247).
 const states = [_]Over{
     .{ .remote = false, .published = &.{}, .stashes = journey.main_stash },
     .{ .published = &.{"feature-x"}, .stashes = journey.main_stash },
@@ -29,6 +30,13 @@ const states = [_]Over{
     .{ .changes = &.{}, .stashes = journey.main_stash },
     .{ .tip = .detached, .branch = "" },
     .{ .tip = .detached, .branch = "", .operation = .rebase },
+    .{
+        .branch = "feature-x",
+        .operation = .merge,
+        .mergedBranch = "main",
+        .conflicts = journey.app_js_conflicted,
+        .stashes = journey.main_stash,
+    },
     .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 },
 };
 
@@ -253,7 +261,7 @@ test "Stashed Changes says a new branch waits for a rebase that waits with HEAD 
     j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash, .operation = .rebase }) });
     try j.expectView(.StashView);
     for ((try j.shown()).withheld) |entry| {
-        if (std.meta.eql(entry.reason, M.Reason{ .canCreateBranch = .rebasing })) break;
+        if (std.meta.eql(entry.reason, M.Reason{ .canCreateBranch = .waiting })) break;
     } else return error.TestExpectedWithheld;
 }
 

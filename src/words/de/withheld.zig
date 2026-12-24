@@ -40,6 +40,7 @@ pub fn de(comptime Area: type) Area {
 
         .unborn_new_branch = "Der Branch hat noch keine Commits: Ein neuer Branch braucht einen Commit",
         .select_reflog_entry = "Wähle einen Eintrag des Reflogs aus",
+        .select_other_branch = "Wähle einen Branch aus, der nicht ausgecheckt ist",
 
         .issue_closed = "Das Issue ist geschlossen",
         .open_sub_issues = "Ein Unter-Issue ist offen: Schließe zuerst die Unter-Issues",

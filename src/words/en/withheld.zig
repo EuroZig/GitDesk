@@ -50,6 +50,8 @@ all_checked: []const u8,
 /// New Branch…, and Create Branch from Entry… and Reset to Entry… of the menu bar.
 unborn_new_branch: []const u8,
 select_reflog_entry: []const u8,
+/// Check Out of a menu, whose branch is the one checked out, or which has none.
+select_other_branch: []const u8,
 
 /// Close Issue and Reopen Issue (docs/adr/0286-issues-are-an-area-of-the-window.md), Sync Issues,
 /// Edit Columns and Edit Mirrors.
@@ -164,6 +166,7 @@ pub const en: @This() = .{
 
     .unborn_new_branch = "The branch has no commits yet: a new branch starts at a commit",
     .select_reflog_entry = "Select an entry of the reflog",
+    .select_other_branch = "Select a branch that is not checked out",
 
     .issue_closed = "The issue is closed",
     .open_sub_issues = "A sub-issue is open: close the sub-issues first",

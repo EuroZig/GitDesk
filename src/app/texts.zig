@@ -81,6 +81,7 @@ pub const patchFilesWithheld = withheld.patchFilesWithheld;
 pub const applyPatchWithheld = withheld.applyPatchWithheld;
 pub const stashCheckedWithheld = withheld.stashCheckedWithheld;
 pub const createBranchWithheld = withheld.createBranchWithheld;
+pub const checkoutWithheld = withheld.checkoutWithheld;
 pub const closeIssueWithheld = withheld.closeIssueWithheld;
 pub const syncIssuesWithheld = withheld.syncIssuesWithheld;
 pub const editColumnsWithheld = withheld.editColumnsWithheld;

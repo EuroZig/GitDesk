@@ -364,6 +364,66 @@ test "checking out the branch checked out, or the remote's branch it tracks, doe
     try expectEqualStrings("feature-x", checkout.branch);
 }
 
+test "a checkout, a new branch and the deletion of the current branch wait until a merge that waits ends" {
+    // git refuses a switch while anything waits: each is withheld with the words a rebase is,
+    // "Continue or abort … first" (docs/decisions.md).
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-x", "topic" };
+    j.notify(.{ .status = j.status(.{
+        .branch = "feature-x",
+        .branches = branches,
+        .operation = .merge,
+        .mergedBranch = "main",
+        .conflicts = journey.app_js_conflicted,
+    }) });
+    const merge_waits = "Continue or abort the merge first";
+    try expectEqual(.waiting, (try j.withheld(.@"branch.checkout")).?.reason.canCheckOut);
+    try expectEqualStrings(merge_waits, try j.why(.@"branch.checkout"));
+    try expectEqual(.waiting, (try j.withheld(.@"remoteBranch.checkout")).?.reason.canCheckOut);
+    try expectEqual(.waiting, (try j.withheld(.@"branch.new.open")).?.reason.canCreateBranch);
+    try expectEqualStrings(merge_waits, try j.why(.@"branch.new.open"));
+    try expectEqual(.waiting, (try j.withheld(.@"branch.delete.open")).?.reason.canDeleteBranch);
+    try expectEqualStrings(merge_waits, try j.why(.@"branch.delete.open"));
+
+    // The menu of the current branch deletes it after a switch, which waits; that of another
+    // branch deletes it with no switch, and its checkout waits.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    try expectEqual(.waiting, (try j.withheld(.@"branch.delete.open")).?.reason.canDeleteBranch);
+    j.send(.dismiss, {});
+    j.send(.@"branch.contextMenu", .{ .branch = "topic" });
+    try expect(try j.can(.@"branch.delete.open"));
+    try expectEqual(.waiting, (try j.withheld(.@"branch.checkoutSelected")).?.reason.canCheckOutSelected);
+    try expectEqualStrings(merge_waits, try j.why(.@"branch.checkoutSelected"));
+    j.send(.dismiss, {});
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "main" });
+    try expectEqual(.waiting, (try j.withheld(.@"branch.checkoutSelected")).?.reason.canCheckOutSelected);
+    j.send(.dismiss, {});
+
+    // A commit's checkout, and the branch made at it, which is checked out.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqual(.waiting, (try j.withheld(.@"commit.checkout")).?.reason.commitIsNotHead);
+    try expectEqualStrings(merge_waits, try j.why(.@"commit.checkout"));
+    try expectEqual(.waiting, (try j.withheld(.@"commit.createBranch")).?.reason.canBranchFromCommit);
+    j.send(.dismiss, {});
+
+    // Once the merge is over, each is offered again.
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .branches = branches }) });
+    for ([_]journey.M.Action{
+        .@"branch.checkout", .@"remoteBranch.checkout", .@"branch.new.open", .@"branch.delete.open",
+    }) |action| try j.expectOffered(action);
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try j.expectOffered(.@"commit.checkout");
+    try j.expectOffered(.@"commit.createBranch");
+    j.send(.dismiss, {});
+    // The current branch's menu checks out none.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    try expectEqual(.notOther, (try j.withheld(.@"branch.checkoutSelected")).?.reason.canCheckOutSelected);
+    try expectEqualStrings("Select a branch that is not checked out", try j.why(.@"branch.checkoutSelected"));
+    try j.expectOffered(.@"branch.delete.open");
+}
+
 test "a switch that brings changes and whose restore conflicts shows the changes on the branch switched to" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -1859,7 +1919,7 @@ test "under the stash and the menu of a file of it, the menu bar stashes the fil
         .rebasedBranch = "feature-x",
     }) });
     try j.expectView(.StashFileContextMenu);
-    try expectEqual(.rebasing, (try j.withheld(.@"branch.new.open")).?.reason.canCreateBranch);
+    try expectEqual(.waiting, (try j.withheld(.@"branch.new.open")).?.reason.canCreateBranch);
 }
 
 /// The areas `sidebar` lists, in order, and the one selected.

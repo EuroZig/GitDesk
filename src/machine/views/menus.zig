@@ -103,7 +103,7 @@ pub const views: []const uim.def.View = &.{
         .requires = over_repository,
         .params = t.RemoteBranch,
         .actions = &.{
-            .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
+            .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .canCheckOutSelected },
             .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
             dismiss,
         },
@@ -351,7 +351,12 @@ pub const views: []const uim.def.View = &.{
         .params = t.Commit,
         .actions = &.{
             // It is given its commit as the start of the branch.
-            .{ .name = .@"reflog.createBranch", .do = .to(.CreateBranchDialog), .given = t.StartPoint },
+            .{
+                .name = .@"reflog.createBranch",
+                .do = .to(.CreateBranchDialog),
+                .when = .canBranchFromEntry,
+                .given = t.StartPoint,
+            },
             .{ .name = .@"reflog.reset", .do = .to(.ConfirmResetToEntryDialog), .when = .canResetToEntry },
             dismiss,
         },

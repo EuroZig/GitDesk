@@ -349,6 +349,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .canDeleteBranch, .reads = &.{
             .view,
             .window(.@"repo.actsOnDefaultBranch"),
+            .window(.@"repo.selectedIsCurrent"),
             .window(.@"repo.tip"),
             .window(.@"repo.operation"),
             .window(.repositoryOpen),
@@ -372,12 +373,20 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
             .window(.repositoryOpen),
         } },
-        // The branch of a row's menu, else the one the history shows, is there and not checked out
-        // (docs/adr/index.md#0215).
-        .{ .name = .selectedNotCheckedOut, .reads = &.{
-            .window(.@"repo.selectedIsCurrent"),
+        // A checkout waits until what waits is ended, as git refuses a switch beside it
+        // (docs/decisions.md). Check Out of a menu checks out the branch of a row's menu, else the
+        // one the history shows, which is there and not checked out (docs/adr/index.md#0215).
+        .{ .name = .canCheckOut, .reads = &.{
+            .view,
+            .window(.@"repo.operation"),
             .window(.repositoryOpen),
-        } },
+        }, .why = t.CheckoutWithheld },
+        .{ .name = .canCheckOutSelected, .reads = &.{
+            .view,
+            .window(.@"repo.selectedIsCurrent"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.CheckoutSelectedWithheld },
         // A row's checkout names the branch checked out, or the remote's branch it tracks.
         .{ .name = .checksOutCurrent, .reads = &.{
             .payload,
@@ -663,14 +672,17 @@ pub const machine: uim.Machine = .{
         // an object: HEAD on a branch without a commit points at none.
         .{ .name = .refListed, .reads = &.{ .window(.repositoryOpen), .projection(.refsHold) } },
         .is(.refPointsAtObject, .projection(.refHasObject)),
-        // The items of an entry, in its menu and the menu bar: an entry is named, and for a reset
-        // nothing waits, as git refuses a reset --keep in the middle of one
-        // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-        .{ .name = .entrySelected, .reads = &.{.param(.sha)}, .why = t.EntryWithheld },
+        // The items of an entry, in its menu and the menu bar: an entry is named, and nothing waits,
+        // as git refuses a reset --keep in the middle of one, and the checkout of the branch made at
+        // the entry (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
         .{ .name = .canResetToEntry, .reads = &.{
             .param(.sha),
             .window(.@"repo.operation"),
-        }, .why = t.ResetToEntryWithheld },
+        }, .why = t.EntryWithheld },
+        .{ .name = .canBranchFromEntry, .reads = &.{
+            .param(.sha),
+            .window(.@"repo.operation"),
+        }, .why = t.EntryWithheld },
         .{ .name = .gutterRowsShown, .reads = &.{
             .window(.repositoryOpen),
             .window(.@"selection.diffOf"),
@@ -817,7 +829,14 @@ pub const machine: uim.Machine = .{
             .param(.sha),
             .projection(.commitIsHead),
             .window(.@"history.moving"),
+            .window(.@"repo.operation"),
         }, .why = t.CheckoutCommitWithheld },
+        // The branch made at a commit is checked out, which git refuses while anything waits.
+        .{ .name = .canBranchFromCommit, .reads = &.{
+            .param(.sha),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+        }, .why = t.BranchFromCommitWithheld },
         .{ .name = .canContinue, .reads = &.{
             .window(.@"repo.operation"),
             .window(.@"repo.unresolved"),
@@ -1096,10 +1115,10 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"branch.checkout",
             .do = .to(.@"Checkout.Route"),
-            .when = .repositoryOpen,
+            .when = .canCheckOut,
             .payload = t.Branch,
         },
-        .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
+        .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .canCheckOutSelected },
         .{
             .name = .@"branch.contextMenu",
             .do = .to(.BranchContextMenu),
@@ -1117,7 +1136,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"remoteBranch.checkout",
             .do = .to(.@"Checkout.Route"),
-            .when = .repositoryOpen,
+            .when = .canCheckOut,
             .payload = t.RemoteBranch,
         },
         .{

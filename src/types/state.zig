@@ -100,8 +100,17 @@ pub const StashCheckedWithheld = enum {
     allChecked,
 };
 
-/// Why creating a branch is not offered: the condition `canCreateBranch`.
-pub const CreateBranchWithheld = enum { noRepository, rebasing, unborn };
+/// Why creating a branch is not offered: the condition `canCreateBranch`. An operation waits, or
+/// conflicted files are left, which git refuses the checkout of the new branch beside (`waiting`).
+pub const CreateBranchWithheld = enum { noRepository, waiting, unborn };
+
+/// Why checking out a branch of a row is not offered: the condition `canCheckOut`. An operation
+/// waits, or conflicted files are left, which git refuses a switch beside (`waiting`).
+pub const CheckoutWithheld = enum { noRepository, waiting };
+
+/// Why Check Out of a menu is not offered: the condition `canCheckOutSelected`. The branch selected
+/// is the one checked out, or none is (`notOther`), or a reason of `CheckoutWithheld`.
+pub const CheckoutSelectedWithheld = enum { noRepository, notOther, waiting };
 
 /// Why renaming the current branch is not offered: the condition `canRenameBranch`.
 pub const RenameBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultPublished };
@@ -111,8 +120,10 @@ pub const RenameBranchWithheld = enum { noRepository, rebasing, detached, unborn
 /// repository the list holds would leave the list naming a folder that is gone.
 pub const WorktreeRenameWithheld = enum { main, listed };
 
-/// Why deleting the current branch is not offered: the condition `canDeleteBranch`.
-pub const DeleteBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultBranch };
+/// Why deleting the current branch is not offered: the condition `canDeleteBranch`. An operation
+/// waits, or conflicted files are left, which git refuses the switch to the default branch beside,
+/// which the deletion of the current branch makes first (`waiting`).
+pub const DeleteBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultBranch, waiting };
 
 /// Why merging into, squashing into or rebasing the current branch is not offered: the conditions
 /// `onBranchWithCommit` and `canRebaseBranch`. Something waits that git refuses to start them
@@ -173,18 +184,18 @@ pub const RevertWithheld = enum { moving, waiting, otherBranch, notOne };
 pub const AmendWithheld = enum { moving, otherBranch, notHead };
 
 /// The condition `commitIsNotHead`.
-pub const CheckoutCommitWithheld = enum { moving, notOne, head };
+pub const CheckoutCommitWithheld = enum { moving, waiting, notOne, head };
+
+/// The condition `canBranchFromCommit`, of Create Branch from Commit…, whose branch is checked out.
+pub const BranchFromCommitWithheld = enum { moving, waiting, notOne };
 
 /// The condition `commitNotPushed`.
 pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
-/// The condition `entrySelected`, of the items of an entry of the reflog in the menu bar: no entry
-/// is selected (`noEntry`).
-pub const EntryWithheld = enum { noEntry };
-
-/// The condition `canResetToEntry`: an operation waits, or conflicted files are left, which git
-/// refuses a reset --keep beside (`waiting`).
-pub const ResetToEntryWithheld = enum { waiting, noEntry };
+/// The conditions `canResetToEntry` and `canBranchFromEntry`, of the items of an entry of the
+/// reflog: an operation waits, or conflicted files are left, which git refuses a reset --keep and
+/// the checkout of a new branch beside (`waiting`), or no entry is selected (`noEntry`).
+pub const EntryWithheld = enum { waiting, noEntry };
 
 /// The condition `canCommitFixup`: the commit is amended (`amending`), nothing is included to
 /// commit (`nothingIncluded`), or a merge commit is the commit or after it up to HEAD, which an

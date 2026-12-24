@@ -225,6 +225,22 @@ test "a submodule's menu updates it, and opens one initialized in a window of it
     try expectEqual(second, j.window.?);
 }
 
+test "a submodule's menu says why the current branch's deletion waits for a merge that waits" {
+    // The deletion of the current branch switches to the default branch first, which git refuses
+    // while the merge waits (docs/decisions.md).
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .branch = "feature-x",
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+        .submodules = &submodules,
+    }) });
+    j.send(.@"submodule.contextMenu", rowOf("libs/core"));
+    try j.expectStack(&.{ .ChangesView, .SubmoduleContextMenu });
+    try expectEqual(.waiting, (try j.withheld(.@"branch.delete.open")).?.reason.canDeleteBranch);
+}
+
 test "Remove Repository with a submodule's menu open removes the repository open, not the submodule" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();

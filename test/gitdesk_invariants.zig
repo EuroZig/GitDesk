@@ -14,6 +14,8 @@ const words = gitdesk.words;
 const Language = words.Language;
 /// An issue's text read as the app core reads it, which the world's texts are read with.
 const markdown = @import("gitdesk_markdown");
+/// What the app core writes a new repository with, as texts (`build.zig`).
+const new_repository = @import("new_repository");
 
 /// Adds each invariant that doesn't hold for `state`, the live state of a window, while `view` is
 /// on top in it to `problems`. `held` says that the views stay as they are, the window closing or
@@ -56,10 +58,12 @@ pub fn check(state: gitdesk.types.WindowState, view: g.View, held: bool, problem
 /// world made are the literals of the source of the fake git, the world and its scripts: the names
 /// of branches, files and people, messages, what the fake git says and what a round types, each
 /// split at the places of a format and at each `/` and line break, and one that holds a mark of
-/// Markdown's styles also as an issue's text has it (`addMarkdown`); and beside them what uim's
+/// Markdown's styles also as an issue's text has it (`addMarkdown`); beside them what uim's
 /// simulator types, the documents the app ships and the names of the machine's errors and
-/// effects. A word of a name (`Path.Missing`, `my-trunk`), of a request's value as the log names
-/// it and of the cause after an error's name is none of the language's. A word is a run of
+/// effects; and the files the app core writes a new repository with, the literals of
+/// src/app/templates.zig, split as the world's are, and each line of the licenses it embeds. A
+/// word of a name (`Path.Missing`, `my-trunk`), of a request's value as the log names it and of
+/// the cause after an error's name is none of the language's. A word is a run of
 /// letters and digits that holds no digit, compared with its ASCII letters in lower case.
 pub const EnglishAlone = struct {
     arena: std.heap.ArenaAllocator,
@@ -112,6 +116,9 @@ pub const EnglishAlone = struct {
         @embedFile("fake_git/world.zig"),
     };
 
+    /// The licenses src/app/templates.zig embeds, by the path it embeds each by.
+    const licenses = [_][]const u8{ "licenses/apache-2.0.txt", "licenses/gpl-3.0.txt", "licenses/mpl-2.0.txt" };
+
     pub fn init(gpa: Allocator) !EnglishAlone {
         var arena: std.heap.ArenaAllocator = .init(gpa);
         errdefer arena.deinit();
@@ -146,6 +153,15 @@ pub const EnglishAlone = struct {
         // which a diff of the file shows.
         for ([_][]const u8{ "[mirror \"", "[mirrors]", "[issue]", "url = ", "alias = ", "default = " }) |written|
             try addMade(a, written, &made);
+        // The files the app core writes a new repository with, which a diff of its first commit
+        // shows: the literals of src/app/templates.zig, its ignore templates and the licenses it
+        // fills in with a year and a holder, split at those places, and each line of the licenses
+        // it embeds as they are. Its README is a name and a description the world made.
+        try madeOf(a, new_repository.templates, &made);
+        inline for (licenses) |path| {
+            var lines = std.mem.tokenizeScalar(u8, new_repository.license(path), '\n');
+            while (lines.next()) |line| try addMade(a, std.mem.trim(u8, line, " \t\r\x0c"), &made);
+        }
         var parts: std.StringHashMapUnmanaged([]const Made) = .empty;
         var it = made.by_word.iterator();
         while (it.next()) |entry| try parts.put(a, entry.key_ptr.*, entry.value_ptr.items);
@@ -757,6 +773,38 @@ test "a word English's texts have and German's lack is found, but where the worl
     try std.testing.expectEqual(null, alone.foreign("*marks* and `code`Plain wordsPlain words"));
     try std.testing.expectEqual(null, alone.foreign("Plain wordsmarks and codePlain words"));
     try std.testing.expectEqualStrings("words", alone.foreign("DateienPlain words").?);
+    // Lines of the files a new repository is written with, which a diff of its first commit shows
+    // as they are: of the GPL, of an ignore template, and of MIT's, whose line of copyright names
+    // the year and the holder the world gave it. An English sentence that is none of them is
+    // still found.
+    const gpl = [_][]const u8{
+        " Everyone is permitted to copy and distribute verbatim copies",
+        "  The GNU General Public License is a free, copyleft license for",
+    };
+    for (gpl) |line| try std.testing.expectEqual(null, alone.foreign(line));
+    try std.testing.expectEqual(null, alone.foreign("# Python"));
+    try std.testing.expectEqual(null, alone.foreign("Copyright (c) 2026 Ada Lovelace"));
+    try std.testing.expectEqual(null, alone.foreign("copies or substantial portions of the Software."));
+    try std.testing.expectEqualStrings("Everyone", alone.foreign("Everyone may copy it").?);
+}
+
+test "the licenses the check of a German run knows are those the app core embeds" {
+    const source = new_repository.templates;
+    var tokenizer: std.zig.Tokenizer = .init(source);
+    var embedded: usize = 0;
+    while (true) {
+        const token = tokenizer.next();
+        if (token.tag == .eof) break;
+        if (token.tag != .builtin or !std.mem.eql(u8, source[token.loc.start..token.loc.end], "@embedFile")) continue;
+        try std.testing.expectEqual(.l_paren, tokenizer.next().tag);
+        const literal = tokenizer.next();
+        const path = source[literal.loc.start + 1 .. literal.loc.end - 1];
+        for (EnglishAlone.licenses) |known| {
+            if (std.mem.eql(u8, known, path)) break;
+        } else return error.TestUnexpectedResult;
+        embedded += 1;
+    }
+    try std.testing.expectEqual(EnglishAlone.licenses.len, embedded);
 }
 
 test "the parts of a text the core split are read joined, where a value the world made runs across them" {

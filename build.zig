@@ -114,6 +114,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_markdown", .module = modules.markdown },
             .{ .name = "gitdesk_h", .module = header_module },
+            .{ .name = "new_repository", .module = modules.new_repository },
         },
     }));
 
@@ -140,6 +141,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_app", .module = app },
             .{ .name = "gitdesk_markdown", .module = modules.markdown },
+            .{ .name = "new_repository", .module = modules.new_repository },
         },
     }));
 
@@ -211,6 +213,7 @@ pub fn build(b: *std.Build) void {
             .imports = modules.imports(b, &.{
                 .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "probe_options", .module = probe_options.createModule() },
+                .{ .name = "new_repository", .module = modules.new_repository },
             }),
         }),
     });
@@ -627,6 +630,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_askpass", .module = askpass_module },
                 .{ .name = "http_remote", .module = http_remote_module },
                 .{ .name = "filter_options", .module = git_filter_options.createModule() },
+                .{ .name = "new_repository", .module = modules.new_repository },
             }),
         }),
         .filters = git_filters,
@@ -654,6 +658,8 @@ const Modules = struct {
     url: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
+    /// The texts a new repository is written with, which the tests of a German run know.
+    new_repository: *std.Build.Module,
 
     /// What the core and the tests on the app core import: the library, the machine, the app core
     /// and the issues, then `more`.
@@ -946,6 +952,23 @@ fn addModules(
             .{ .name = "gitdesk_layers", .module = layers },
         },
     });
+
+    // What the app core writes a new repository with, `src/app/templates.zig` and the licenses it
+    // embeds, as texts, which the simulation's check of a German run knows as values the world
+    // made (test/gitdesk_invariants.zig): `templates`, the source, and `license`, a file of
+    // `licenses/` by the path the source embeds it by.
+    const new_repository_files = b.addWriteFiles();
+    _ = new_repository_files.addCopyFile(b.path("src/app/templates.zig"), "templates.zig.txt");
+    _ = new_repository_files.addCopyDirectory(b.path("src/app/licenses"), "licenses", .{});
+    const new_repository = b.createModule(.{
+        .root_source_file = new_repository_files.add("new_repository.zig",
+            \\pub const templates = @embedFile("templates.zig.txt");
+            \\pub fn license(comptime path: []const u8) []const u8 {
+            \\    return @embedFile(path);
+            \\}
+            \\
+        ),
+    });
     return .{
         .target = target,
         .uim_dep = uim_dep,
@@ -960,6 +983,7 @@ fn addModules(
         .url = url,
         .app = app,
         .build_name = build_name,
+        .new_repository = new_repository,
     };
 }
 
@@ -1227,6 +1251,7 @@ fn addSimulationTest(
                 .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "gitdesk_build", .module = modules.build_name },
                 .{ .name = "simulation_options", .module = simulation_options.createModule() },
+                .{ .name = "new_repository", .module = modules.new_repository },
             }),
         }),
     });

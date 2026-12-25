@@ -1048,7 +1048,9 @@ Why: [ADR 0042](adr/index.md#0042).
   without goes to its own name with `--set-upstream`, whatever was asked, as GitHub Desktop
   pushes ([decisions](decisions.md)). A clone makes
   its folder and the folders on the way to it; one that fails or is cancelled leaves the folder
-  as it was: missing, or empty. Its step of Git LFS (`lfs.installInClone`) ends as the clone does:
+  as it was, missing or empty, so that it can be tried again: a clone git kept, as it keeps one
+  whose submodule or checkout failed, is taken back as one that is cancelled
+  ([decisions](decisions.md)). Its step of Git LFS (`lfs.installInClone`) ends as the clone does:
   one that is cancelled, or fails with no words of git-lfs, leaves the folder as it was; one that
   git-lfs fails, as `git lfs install` fails over a hook of the clone it didn't write, leaves the
   clone, and its end names the step and git-lfs's words (`RemoteEnd.lfsFailed`). Removing

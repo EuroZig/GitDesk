@@ -54,10 +54,12 @@ fn branchesConfigured(work: *Work) ![]const u8 {
 /// Clones `request.source` into the folder `request.path`, absolute, which
 /// must be missing or empty; git makes it, and the folders on the way to it
 /// are made first. A folder that holds something is refused before git is
-/// asked, so a clone that fails is one of the remote. A clone that fails leaves
-/// the folder as it was: git deletes what it made, and a clone that is
-/// cancelled is killed, so the folder is deleted here, or emptied if it was
-/// there before. The step of Git LFS after it (`lfs.installInClone`) ends as the clone does: one
+/// asked, so a clone that fails is one of the remote. A clone that fails or is
+/// cancelled leaves the folder as it was, so that it can be tried again: git
+/// deletes what it made where the fetch fails, but keeps the clone where a
+/// submodule or the checkout fails, and a clone that is cancelled is killed, so
+/// the folder is deleted here, or emptied if it was there before. The step of Git LFS after it
+/// (`lfs.installInClone`) ends as the clone does: one
 /// that is cancelled, or fails with no words of git-lfs, takes the clone back as a cancel does; one
 /// that git-lfs fails leaves the clone, and the end names it (`RemoteEnd.lfsFailed`).
 pub fn clone(work: *Work, request: t.CloneRequest) !t.RemoteEnd {
@@ -73,11 +75,11 @@ pub fn clone(work: *Work, request: t.CloneRequest) !t.RemoteEnd {
     work.watch();
     // Its submodules come along, and theirs, as GitHub Desktop clones (docs/decisions.md).
     _ = work.run.talk(&.{ "clone", "--progress", "--recurse-submodules", "--", request.source, path }) catch |e| {
-        if (e == error.Canceled) takeBack(work.io, path, before);
         // A clone whose files are stored with Git LFS stops at their checkout where git-lfs is
-        // not there to fetch them.
-        if (e == error.RemoteFailed and work.lfsMissing(path)) return error.LfsNotFound;
-        return e;
+        // not there to fetch them, which the clone's files tell before they are taken back.
+        const lfs_missing = e == error.RemoteFailed and work.lfsMissing(path);
+        takeBack(work.io, path, before);
+        return if (lfs_missing) error.LfsNotFound else e;
     };
     // As GitHub Desktop's Initialize Git LFS does, without asking (docs/decisions.md).
     const failed = lfs.installInClone(work, path) catch |e| {

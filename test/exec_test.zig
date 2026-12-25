@@ -10779,6 +10779,37 @@ test "the status lists the submodules with their state, and a clone, a switch an
     try expectEqualStrings(third, dirty[0].sha);
 }
 
+test "a clone whose submodule's address is gone leaves the folder as it was, and can be tried again" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try coreSubmodule(s);
+    _ = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("other", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
+    _ = try s.git("other", &.{ "commit", "--quiet", "-m", "Add core" });
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    const cwd = std.Io.Dir.cwd();
+    try cwd.rename(try s.path("core"), cwd, try s.path("gone"), s.io);
+    const source = try s.arena().print("file://{s}", .{try s.path("origin.git")});
+
+    // git clones the repository itself, and fails at its submodule: the clone is taken back.
+    const cloned = try s.path("clones/cloned");
+    const request: t.CloneRequest = .{ .source = source, .path = cloned };
+    _ = try s.expectError(.@"Git.Clone", .@"Remote.Failed", cloned, request);
+    try expect(!try s.exists("clones/cloned"));
+    // A folder that was there empty stays, empty.
+    try cwd.createDirPath(s.io, try s.path("empty"));
+    const empty = try s.path("empty");
+    _ = try s.expectError(.@"Git.Clone", .@"Remote.Failed", empty, .{ .source = source, .path = empty });
+    try expect(try isEmptyFolder(s, "empty"));
+
+    // Once the submodule is back, the same clone is tried again, and is made.
+    try cwd.rename(try s.path("gone"), cwd, try s.path("core"), s.io);
+    try s.call(.@"Git.Clone", cloned, request);
+    try expectEqualStrings("one\n", try s.read("clones/cloned/libs/core/core.txt"));
+    try s.call(.@"Git.Clone", empty, .{ .source = source, .path = empty });
+    try expectEqualStrings("a\n", try s.read("empty/a.txt"));
+}
+
 test "a submodule update clones one not initialized, and a submodule is removed and added again" {
     const s = try Sandbox.create();
     defer s.destroy();

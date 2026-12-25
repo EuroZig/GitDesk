@@ -22,6 +22,10 @@ pub fn de(comptime Area: type) Area {
 
         .about_ref_missing = "Kein Branch und kein Tag dieses Namens ist im Repository",
 
+        .ref_kind_branch = "Branch",
+        .ref_kind_remote_branch = "Remote-Branch",
+        .ref_kind_tag = "Tag",
+
         .issues_not_pushed = .{
             .one = "{[count]d} Issue nicht gepusht",
             .other = "{[count]d} Issues nicht gepusht",

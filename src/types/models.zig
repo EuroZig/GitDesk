@@ -1529,6 +1529,9 @@ pub const RefMatch = struct {
     name: []const u8,
     /// What the repository has of that name; null for a name picked it has none of.
     kind: ?RefKind = null,
+    /// What `kind` is, in words, as VoiceOver reads its symbol: "Branch", "Remote branch", "Tag";
+    /// null where it is null.
+    kindLabel: ?[]const u8 = null,
     /// The repository has no branch or tag of that name, a name picked: what its help says, as
     /// `AboutRefItem.missing` does; null where `kind` names what it has.
     missing: ?[]const u8 = null,

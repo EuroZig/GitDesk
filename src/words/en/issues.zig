@@ -31,6 +31,12 @@ description_changed: []const u8,
 /// The help of a branch or a tag the issue selected is about that the repository has none of.
 about_ref_missing: []const u8,
 
+/// What a row of a field that picks the branches and tags an issue is about names, by its kind
+/// (`RefKind`).
+ref_kind_branch: []const u8,
+ref_kind_remote_branch: []const u8,
+ref_kind_tag: []const u8,
+
 /// How many issues are not pushed, as the line under the list says it.
 issues_not_pushed: Plural,
 /// How many issues git-native-issuez could not merge by itself, and what resolves them.
@@ -94,6 +100,10 @@ pub const en: @This() = .{
         "It is shown as it is now, and your text stays in the field: save it to write it over that.",
 
     .about_ref_missing = "No branch or tag of this name is in the repository",
+
+    .ref_kind_branch = "Branch",
+    .ref_kind_remote_branch = "Remote branch",
+    .ref_kind_tag = "Tag",
 
     .issues_not_pushed = .{ .one = "{[count]d} issue not pushed", .other = "{[count]d} issues not pushed" },
     .issues_unmerged = .{

@@ -1114,15 +1114,19 @@ fn refPicker(
         if (holder[place] == null) holder[place] = i else must(others.append(a, .{
             .name = name,
             .kind = known[place].kind,
+            .kindLabel = texts.refKind(language, known[place].kind),
             .picked = true,
         }));
     }
     var candidates: std.ArrayList(t.RefMatch) = .empty;
-    for (known, holder) |ref, held| if (held) |i| {
-        must(candidates.append(a, .{ .name = picked[i], .kind = ref.kind, .picked = true }));
-    } else if (forms.refWritable(ref.name)) {
-        must(candidates.append(a, .{ .name = ref.name, .kind = ref.kind }));
-    };
+    for (known, holder) |ref, held| {
+        const kind = texts.refKind(language, ref.kind);
+        if (held) |i| {
+            must(candidates.append(a, .{ .name = picked[i], .kind = ref.kind, .kindLabel = kind, .picked = true }));
+        } else if (forms.refWritable(ref.name)) {
+            must(candidates.append(a, .{ .name = ref.name, .kind = ref.kind, .kindLabel = kind }));
+        }
+    }
     must(candidates.appendSlice(a, others.items));
     const text = forms.trimmed(typed);
     var ranked: fuzzy.Ranked(t.RefMatch) = .{};

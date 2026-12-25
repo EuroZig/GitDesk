@@ -148,6 +148,16 @@ pub fn refMissing(language: Language) []const u8 {
     return plain(language, .about_ref_missing);
 }
 
+/// What a branch or tag of `kind` is, as a row of the field that picks them names it: "Branch",
+/// "Remote branch", "Tag".
+pub fn refKind(language: Language, kind: t.RefKind) []const u8 {
+    return plain(language, switch (kind) {
+        .branch => .ref_kind_branch,
+        .remoteBranch => .ref_kind_remote_branch,
+        .tag => .ref_kind_tag,
+    });
+}
+
 /// The name of a workflow state + adds to the dialog Edit Columns, which its row starts with: the
 /// first of "new-state", "new-state-2", … that no row has.
 pub fn newState(a: Allocator, language: Language, number: usize) []const u8 {
@@ -300,6 +310,15 @@ test "a branch or a tag an issue is about says where the repository has none of 
     try std.testing.expectEqual(null, items[0].missing);
     try std.testing.expectEqualStrings("refs/tags/v1", items[1].name);
     try std.testing.expectEqualStrings("No branch or tag of this name is in the repository", items[1].missing.?);
+}
+
+test "a row of the field that picks branches and tags names its kind in the session's language" {
+    try std.testing.expectEqualStrings("Branch", refKind(.english, .branch));
+    try std.testing.expectEqualStrings("Remote branch", refKind(.english, .remoteBranch));
+    try std.testing.expectEqualStrings("Tag", refKind(.english, .tag));
+    try std.testing.expectEqualStrings("Branch", refKind(.german, .branch));
+    try std.testing.expectEqualStrings("Remote-Branch", refKind(.german, .remoteBranch));
+    try std.testing.expectEqualStrings("Tag", refKind(.german, .tag));
 }
 
 test "the list counts its issues by what it shows" {

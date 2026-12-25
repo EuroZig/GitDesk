@@ -1233,6 +1233,11 @@ test "the branches and tags an issue is about are picked of the repository's, an
     try expectEqual(t.RefKind.remoteBranch, detail.refPicker.matches[3].kind.?);
     try expectEqual(t.RefKind.tag, detail.refPicker.matches[4].kind.?);
     try expectEqual(null, detail.refPicker.matches[6].kind);
+    // Each names its kind in words, which VoiceOver reads; the one the repository has none of, none.
+    try expectEqualStrings("Branch", detail.refPicker.matches[0].kindLabel.?);
+    try expectEqualStrings("Remote branch", detail.refPicker.matches[3].kindLabel.?);
+    try expectEqualStrings("Tag", detail.refPicker.matches[4].kindLabel.?);
+    try expectEqual(null, detail.refPicker.matches[6].kindLabel);
     // That one says the repository has none of it, as the detail's does; the others say nothing.
     try expectEqualStrings(plain(.english, .about_ref_missing), detail.refPicker.matches[6].missing.?);
     try expectEqual(null, detail.refPicker.matches[3].missing);

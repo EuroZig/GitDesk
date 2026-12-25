@@ -1213,7 +1213,8 @@ another changed the description since the edit began, the core's sentence stands
 in secondary text after a yellow warning symbol, as a choice of a confirmation warns, and the
 description shown under it is the text as it is now; the field keeps what the person typed.
 Clicking elsewhere ends no edit: the edit stays until Save or Cancel, or until another issue is
-selected, as the core holds it.
+selected, as the core holds it. The edit that ends takes the undo of its typing with it, as a text
+field's undo ends with its editing: ⌘Z after it changes nothing, and Undo is dimmed.
 
 The description is edited as it looks, as Notes edits a note
 ([ADR 0303](../adr/0303-an-issues-text-is-a-document-read-from-markdown.md)), with what the

@@ -365,8 +365,9 @@
 #                        code block of the three lines after it, and a ⌘Z of it, saved as one of five
 #   table-line-paste     a text pasted at the start of a table's line, a paragraph of its own saved
 #                        and read before the table
-#   replaced-undo        an undo that goes with the text it was of: ⌘Z in an issue's description
-#                        opened after another's was edited and in a comment field a comment emptied,
+#   replaced-undo        an undo that goes with the text it was of: ⌘Z after an issue's title and
+#                        description were saved and cancelled, in a description opened after
+#                        another's was edited and in a comment field a comment emptied,
 #                        each leaving the text as it is, and the pick of a commit template, whose
 #                        undo a commit takes, dimming Undo
 #   issue-table          a table of an issue's description read as a grid, light and dark: its
@@ -8797,6 +8798,15 @@ git config --global commit.template '~/.gitmessage'
 plan="$(git issue create -l todo -m 'First words' "Write the plan" | created)"
 sheep="$(git issue create -l todo -m 'Other words' "Count the sheep" | created)"
 open_repo
+# An edit of the title and of the description ended by Save or by Cancel, also of a text emptied:
+# the undo of its typing has gone with it, so in the comment field, which shares the window's
+# undo, Undo is dimmed and ⌘Z changes nothing, the text shown nor the one edited next. Its Undo
+# takes back what is typed in it first, so dimmed it has no typing of another field to undo.
+undone="click issue.comment.field
+focused issue.comment.field
+menubardisabled menubar.edit.undo
+key cmd+z
+is issue.comment.field"
 # A template picked over a summary typed, the summary typed on and committed: the form starts from
 # git's template again, and the pick's undo has gone with the message it was of, as the typing has.
 # The editor of a description, which every issue shares, edited in one issue and opened in another:
@@ -8816,6 +8826,9 @@ expect commit.last Committed: Add: new.txt
 is commit.summary Add:
 menubardisabled menubar.edit.undo
 $(open_issue "$plan" "Write the plan")
+typeat issue.comment.field x
+menubar menubar.edit.undo
+is issue.comment.field
 click issue.description.edit
 focused issue.description.field
 textafter issue.description.field words
@@ -8823,6 +8836,43 @@ typeat issue.description.field  and more
 click issue.description.save
 gone issue.description.field
 expect issue.description First words and more
+$undone
+expect issue.description First words and more
+click issue.description.edit
+focused issue.description.field
+textline issue.description.field 1 First words and more
+typeat issue.description.field , cancelled
+click issue.description.cancel
+gone issue.description.field
+$undone
+click issue.description.edit
+focused issue.description.field
+key cmd+delete
+is issue.description.field
+click issue.description.cancel
+gone issue.description.field
+$undone
+click issue.title.edit
+focused issue.title.field
+type issue.title.field Write the whole plan
+click issue.title.save
+gone issue.title.field
+expect issue.title Write the whole plan
+$undone
+expect issue.title Write the whole plan
+click issue.title.edit
+focused issue.title.field
+key cmd+delete
+is issue.title.field
+click issue.title.cancel
+gone issue.title.field
+$undone
+expect issue.title Write the whole plan
+click issue.description.edit
+focused issue.description.field
+textline issue.description.field 1 First words and more
+click issue.description.cancel
+gone issue.description.field
 $(open_issue "$sheep" "Count the sheep")
 click issue.description.edit
 focused issue.description.field
@@ -8847,6 +8897,8 @@ SCRIPT
 session
 test "$(git log -1 --format=%s)" = "Add: new.txt"
 git issue show "$sheep" --raw | grep -qx 'Other words'
+raw="$(git issue show "$plan" --raw)"
+holds_text "$raw" "First words and more" "the description saved is not kept"
 }
 
 # ---- a table of an issue's text, read as a grid ----

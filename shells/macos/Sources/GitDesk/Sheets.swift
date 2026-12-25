@@ -635,6 +635,9 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         guard let model = gd_model_as_BranchPickModel(shown.top)?.pointee else { return }
         let listed = texts(model.branches, model.branches_len)
         let (branch, fieldError) = branchField.picked(shown)
+        // The branch picked and the strategy are those of the form only where it includes every
+        // edit sent: an event that echoes an earlier pick leaves the newer one standing.
+        let current = shown.form.map(core.includesEdits) ?? true
         applying = true
         // The table is drawn again only where the branches differ, and selected only where the
         // branch picked moved.
@@ -642,13 +645,13 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
             branches = listed
             table.reloadData()
         }
-        if let branch, let index = branches.firstIndex(of: branch) {
+        if current, let branch, let index = branches.firstIndex(of: branch) {
             if table.selectedRowIndexes != [index] { table.selectRowIndexes([index], byExtendingSelection: false) }
-        } else if !table.selectedRowIndexes.isEmpty {
+        } else if current, !table.selectedRowIndexes.isEmpty {
             table.deselectAll(nil)
         }
         applying = false
-        if let fields = gd_form_MergeDialog(shown.window)?.pointee, fields.has_mergeOrSquash != 0 {
+        if current, let fields = gd_form_MergeDialog(shown.window)?.pointee, fields.has_mergeOrSquash != 0 {
             strategy.selectItem(at: BranchPickSheet.strategies.firstIndex(of: fields.mergeOrSquash) ?? 0)
         }
         offer(newBranch, in: shown)

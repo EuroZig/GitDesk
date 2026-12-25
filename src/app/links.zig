@@ -192,8 +192,8 @@ fn address(a: Allocator, text: []const u8, at: usize, before: ?u8, page: ?[]cons
 fn issueNumber(a: Allocator, url: []const u8, page: []const u8) ?[]const u8 {
     const issues = must(std.fmt.allocPrint(a, "{s}/issues/", .{page}));
     if (!std.ascii.startsWithIgnoreCase(url, issues)) return null;
-    // The first `/issues/` and the digits after it, as GitHub Desktop's `/\/issues\/(\d+)/`.
-    const from = (std.mem.find(u8, url, "/issues/") orelse return null) + "/issues/".len;
+    // The digits after the page's `/issues/`, also where the page's owner or name is `issues`.
+    const from = issues.len;
     var end = from;
     while (end < url.len and std.ascii.isDigit(url[end])) end += 1;
     if (end == from) return null;
@@ -523,6 +523,15 @@ test "a person is a link after white space, an address after white space, of an 
         try render(a, "https://github.com/ada/engine/issues/7", .{}),
     );
     try testing.expectEqualStrings("https:// alone", try render(a, "https:// alone", on));
+    // A repository or an owner named `issues` shows the number too.
+    try testing.expectEqualStrings(
+        "[#12](https://github.com/ada/issues/issues/12)",
+        try render(a, "https://github.com/ada/issues/issues/12", .{ .page = "https://github.com/ada/issues" }),
+    );
+    try testing.expectEqualStrings(
+        "[#12](https://github.com/issues/engine/issues/12)",
+        try render(a, "https://github.com/issues/engine/issues/12", .{ .page = "https://github.com/issues/engine" }),
+    );
 }
 
 test "an id of an issue of the area Issues is a link where it names one issue" {

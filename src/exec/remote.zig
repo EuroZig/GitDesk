@@ -140,8 +140,8 @@ pub fn removeRemote(work: *Work, request: t.Remote) !void {
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
     const url = try work.run.configLine(&.{ "config", "--get", "remote.origin.url" });
-    const name = try work.run.configLine(&.{ "config", "--local", "--get", signing.nameOf(.userName) });
-    const email = try work.run.configLine(&.{ "config", "--local", "--get", signing.nameOf(.userEmail) });
+    const name = try work.run.ownConfig(signing.nameOf(.userName));
+    const email = try work.run.ownConfig(signing.nameOf(.userEmail));
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
     const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, disk.read_limit) catch |e| switch (e) {
         error.FileNotFound => "",

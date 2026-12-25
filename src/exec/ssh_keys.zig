@@ -27,14 +27,15 @@ pub const Read = struct {
     keys: []const t.SshKey = &.{},
 };
 
-/// The command git runs ssh with for the repository: its own `core.sshCommand`, else the
+/// The command git runs ssh with for the repository: its own `core.sshCommand` (of `.git/config`,
+/// a file it includes or the worktree's config, `git.Run.ownConfig`), else the
 /// settings' `GIT_SSH_COMMAND`, else `core.sshCommand` of git's config; the keys of `~/.ssh` that
 /// can connect; and, where origin at `url` is reached over SSH, what ssh resolves for its host.
 /// The repository's own command wins over the settings' (`git.Environments`), which is told what
 /// is read of it.
 pub fn read(work: *Work, url: ?[]const u8) !Read {
     const r = &work.run;
-    const local = nonEmpty(try r.configLine(&.{ "config", "--local", "--get", "core.sshCommand" }));
+    const local = try r.ownConfig("core.sshCommand");
     try work.x.environments.ownsSshCommand(work.io, work.repository.?, local != null);
     const in_force = nonEmpty(work.run.git.env.get("GIT_SSH_COMMAND")) orelse
         nonEmpty(try r.configLine(&.{ "config", "--get", "core.sshCommand" }));
@@ -62,7 +63,9 @@ pub fn set(work: *Work, request: t.SshKeyRequest) !void {
     if (request.key) |file| {
         _ = try r.out(&.{ "config", "--local", "core.sshCommand", try commandOf(work.arena, file) });
     } else try r.unsetConfig(.local, "core.sshCommand");
-    try work.x.environments.ownsSshCommand(work.io, work.repository.?, request.key != null);
+    // Unset in `.git/config`, a file it includes or the worktree's config may still set one.
+    const own = request.key != null or try r.ownConfig("core.sshCommand") != null;
+    try work.x.environments.ownsSshCommand(work.io, work.repository.?, own);
 }
 
 /// The `core.sshCommand` GitDesk writes to connect with the key of the file `file` alone.

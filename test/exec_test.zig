@@ -11298,22 +11298,7 @@ fn expectOwnLfsFilterRuns(where: OwnConfig) !void {
         .{ "filter.lfs.clean", "git-lfs clean -- %f" },
         .{ "filter.lfs.required", "true" },
     };
-    switch (where) {
-        .local => for (filters) |f| {
-            _ = try s.git("work", &.{ "config", "--local", f[0], f[1] });
-        },
-        .included => {
-            const lfs = try s.path("lfs.config");
-            for (filters) |f| _ = try s.git("", &.{ "config", "--file", lfs, f[0], f[1] });
-            _ = try s.git("work", &.{ "config", "--local", "include.path", lfs });
-            // `--local` alone reads none of it.
-            try s.gitFails("work", &.{ "config", "--local", "--get", "filter.lfs.process" });
-        },
-        .worktree => {
-            _ = try s.git("work", &.{ "config", "--local", "extensions.worktreeConfig", "true" });
-            for (filters) |f| _ = try s.git("work", &.{ "config", "--worktree", f[0], f[1] });
-        },
-    }
+    try setOwnConfig(s, where, &filters);
     try s.write("work/.gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n");
     try s.write("work/big.bin", "one\x00two\n");
     _ = try s.git("work", &.{ "add", "--", ".gitattributes", "big.bin" });
@@ -11325,6 +11310,64 @@ fn expectOwnLfsFilterRuns(where: OwnConfig) !void {
     const started = std.mem.sliceTo(try s.read("lfs.log"), '\n');
     try expectEqualStrings("filter-process --skip", started);
     try expect(std.mem.startsWith(u8, try s.read("work/big.bin"), "version https://git-lfs.github.com/spec/v1\n"));
+}
+
+/// Sets the keys and values of `entries` in the config of the repository in `work` that `where`
+/// names; a file included is included last, so that what it sets wins over `.git/config`.
+fn setOwnConfig(s: *Sandbox, where: OwnConfig, entries: []const [2][]const u8) !void {
+    switch (where) {
+        .local => for (entries) |e| {
+            _ = try s.git("work", &.{ "config", "--local", e[0], e[1] });
+        },
+        .included => {
+            const file = try s.path("own.config");
+            for (entries) |e| _ = try s.git("", &.{ "config", "--file", file, e[0], e[1] });
+            _ = try s.git("work", &.{ "config", "--local", "include.path", file });
+            // `--local` alone reads none of it.
+            try s.gitFails("work", &.{ "config", "--local", "--get", entries[0][0] });
+        },
+        .worktree => {
+            _ = try s.git("work", &.{ "config", "--local", "extensions.worktreeConfig", "true" });
+            for (entries) |e| _ = try s.git("work", &.{ "config", "--worktree", e[0], e[1] });
+        },
+    }
+}
+
+test "the repository settings read an ssh command and a name of an included file as the repository's own" {
+    try expectOwnSettings(.included);
+}
+
+test "the repository settings read an ssh command and a name of the worktree's config as the repository's own" {
+    try expectOwnSettings(.worktree);
+}
+
+/// The repository settings read `core.sshCommand`, `user.name` and `user.email` of the config
+/// `where` names as the repository's own, as git takes them over `.git/config`; set in git's
+/// global config alone, the command is not the repository's own.
+fn expectOwnSettings(where: OwnConfig) !void {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("", &.{ "config", "--global", "core.sshCommand", "ssh -F /dev/null" });
+    var read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("ssh -F /dev/null", read.sshCommand.?.command);
+    try expect(!read.sshCommand.?.local);
+    const own = [_][2][]const u8{
+        .{ "core.sshCommand", "ssh -v" },
+        .{ "user.name", "Ada at work" },
+        .{ "user.email", "ada@work.example" },
+    };
+    try setOwnConfig(s, where, &own);
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("ssh -v", read.sshCommand.?.command);
+    try expect(read.sshCommand.?.local);
+    try expectEqualStrings("Ada at work", read.identity.?.name);
+    try expectEqualStrings("ada@work.example", read.identity.?.email);
+    // None picked unsets `.git/config`'s, which leaves this one the repository's own.
+    try s.call(.@"Git.SetSshKey", repo, .{});
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("ssh -v", read.sshCommand.?.command);
+    try expect(read.sshCommand.?.local);
 }
 
 // What git does that stacked branches rely on

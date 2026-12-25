@@ -1319,11 +1319,13 @@ Why: [ADR 0042](adr/index.md#0042).
   past the library's limit is `Remote.Failed` with the library's words.
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
-  config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
-  author ([ADR 0121](adr/index.md#0121)).
+  config, which `Git.SetLocalConfig` sets in `.git/config`, or unsets both there so that git's
+  global config names the author ([ADR 0121](adr/index.md#0121)). A value of the repository's
+  own is the last that `git config -z --show-scope --get-all` lists of the scope `local`
+  (`.git/config` and the files it includes) or `worktree`, as git reads it (`git.Run.ownConfig`).
 - **The key a repository connects over SSH with** (`ssh_keys.zig`, [decisions](decisions.md)) is
-  read with the rest of the repository settings: the repository's own `core.sshCommand`
-  (`git config --local --get`) and the command git runs where it has none, the settings'
+  read with the rest of the repository settings: the repository's own `core.sshCommand`, as
+  `git.Environments` reads it, and the command git runs where it has none, the settings'
   `GIT_SSH_COMMAND` or the one of git's config (`git config --get`), the private keys of `~/.ssh`
   beside a `.pub` of the same name, and, where origin's URL is of ssh (`ssh://`, `git+ssh://`,
   `ssh+git://`, scp's `[user@]host:path`), what ssh resolves for its host: `ssh -G` with the
@@ -1334,7 +1336,8 @@ Why: [ADR 0042](adr/index.md#0042).
   `ssh -i '<key>' -o IdentitiesOnly=yes` is read as it is, and nothing is resolved under it, as it
   may run no ssh. `Git.SetSshKey` writes GitDesk's command to the repository's own config, the
   key's path quoted for the shell git runs it with, or unsets it (`git config --local
-  --unset-all`), which a config without it takes as done. ssh expands `~` of its own config to
+  --unset-all`), which a config without it takes as done; one that a file it includes or the
+  worktree's config sets stays the repository's own. ssh expands `~` of its own config to
   the home of the person's account, which is the home the shell names outside the tests.
 - **A request from outside GitDesk** is located by `Git.Locate` (`repositories.zig`), which runs
   in no repository: the working tree of the folder it names, or of a file's folder

@@ -383,9 +383,7 @@ pub const Environments = struct {
     }
 
     /// Whether the repository at `path` sets `key` in a config of its own, as git, run with `env`,
-    /// reads it: the last value of the scope `local` (`.git/config` and the files it includes) or
-    /// `worktree` is not empty, which git 2.26 and later name. Not where git can't be run, or
-    /// `path` is no repository yet.
+    /// reads it (`ownValue`). Not where git can't be run, or `path` is no repository yet.
     fn readsOwn(
         e: *Environments,
         io: Io,
@@ -395,27 +393,35 @@ pub const Environments = struct {
     ) (Allocator.Error || Io.Cancelable)!bool {
         var arena: std.heap.ArenaAllocator = .init(e.gpa);
         defer arena.deinit();
-        // `-z` ends the scope and the value each with a NUL, so that a newline in a value stays.
+        const argv = [_][]const u8{e.git.program} ++ ownConfigArgs(key);
         const read = try runProgram(arena.allocator(), io, .{
-            .argv = &.{ e.git.program, "config", "-z", "--show-scope", "--get-all", key },
+            .argv = &argv,
             .cwd = path,
             .env = env,
         }) orelse return false;
-        return ownValue(read.succeeded() orelse return false);
-    }
-
-    /// Whether the last value of the scope `local` or `worktree` that `config -z --show-scope
-    /// --get-all` printed, as `listed`, is not empty.
-    fn ownValue(listed: []const u8) bool {
-        var own = false;
-        var fields = std.mem.splitScalar(u8, listed, 0);
-        while (fields.next()) |scope| {
-            const value = fields.next() orelse break;
-            if (std.mem.eql(u8, scope, "local") or std.mem.eql(u8, scope, "worktree")) own = value.len != 0;
-        }
-        return own;
+        return ownValue(read.succeeded() orelse return false) != null;
     }
 };
+
+/// The command of git's config that lists every value of `key` with its scope, which `ownValue`
+/// reads. `-z` ends the scope and the value each with a NUL, so that a newline in a value stays.
+fn ownConfigArgs(key: []const u8) [5][]const u8 {
+    return .{ "config", "-z", "--show-scope", "--get-all", key };
+}
+
+/// The repository's own value of a key, of what `ownConfigArgs` printed as `listed`: the last value
+/// of the scope `local` (`.git/config` and the files it includes) or `worktree`, which git 2.26 and
+/// later name; null where it is empty or there is none.
+fn ownValue(listed: []const u8) ?[]const u8 {
+    var own: ?[]const u8 = null;
+    var fields = std.mem.splitScalar(u8, listed, 0);
+    while (fields.next()) |scope| {
+        const value = fields.next() orelse break;
+        if (std.mem.eql(u8, scope, "local") or std.mem.eql(u8, scope, "worktree"))
+            own = if (value.len == 0) null else value;
+    }
+    return own;
+}
 
 /// The program of Git LFS, as git starts it for `git lfs` and for the filters of its files.
 pub const lfs_program = "git-lfs";
@@ -611,12 +617,11 @@ test "a repository keeps the environment of git in it, built once" {
 }
 
 test "a key is the repository's own where its last value of the local or the worktree's config is set" {
-    const ownValue = Environments.ownValue;
-    try std.testing.expect(!ownValue(""));
-    try std.testing.expect(!ownValue("global\x00ssh -v\x00command\x00ssh\x00"));
-    try std.testing.expect(ownValue("global\x00a\x00local\x00a\tb\nc\x00command\x00d\x00"));
-    try std.testing.expect(ownValue("worktree\x00wt\x00"));
-    try std.testing.expect(!ownValue("local\x00a\x00worktree\x00\x00"));
+    try std.testing.expectEqual(null, ownValue(""));
+    try std.testing.expectEqual(null, ownValue("global\x00ssh -v\x00command\x00ssh\x00"));
+    try std.testing.expectEqualStrings("a\tb\nc", ownValue("global\x00a\x00local\x00a\tb\nc\x00command\x00d\x00").?);
+    try std.testing.expectEqualStrings("wt", ownValue("local\x00a\x00worktree\x00wt\x00").?);
+    try std.testing.expectEqual(null, ownValue("local\x00a\x00worktree\x00\x00"));
 }
 
 pub const Output = struct {
@@ -1001,6 +1006,13 @@ pub const Run = struct {
     /// Like `config`, for a command that prints one value: the value without the line end git adds.
     pub fn configLine(r: *Run, args: []const []const u8) Error!?[]const u8 {
         return std.mem.trimEnd(u8, try r.config(args) orelse return null, "\r\n");
+    }
+
+    /// The repository's own value of `key`, as git reads it: the last of `.git/config`, the files
+    /// it includes and the worktree's config; null where none of them sets it, or sets it empty.
+    pub fn ownConfig(r: *Run, key: []const u8) Error!?[]const u8 {
+        const args = ownConfigArgs(key);
+        return ownValue(try r.config(&args) orelse return null);
     }
 
     /// Unsets every value of `key` in the config of `scope`; one that is not set is no failure,

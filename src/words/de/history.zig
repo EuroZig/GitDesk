@@ -1,7 +1,6 @@
 //! The words of the history in German, of the type `../en/history.zig` declares
 //! (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md). The compared branch where no
-//! comparison names one is in the dative, as the sentences of the strategies put it after „von“ and
-//! „auf“.
+//! comparison names one is in the dative, as the sentences of the strategies put it after „von“.
 
 pub fn de(comptime Area: type) Area {
     return .{
@@ -79,7 +78,7 @@ pub fn de(comptime Area: type) Area {
         .the_compared_branch = "dem verglichenen Branch",
         .strategy_merge = "Die Commits von {[branch]s} kommen mit einem Merge-Commit zu {[current]s} hinzu",
         .strategy_squash = "Die Commits von {[branch]s} werden zu einem Commit auf {[current]s} zusammengefasst",
-        .strategy_rebase = "Die Commits von {[current]s} werden erneut auf {[branch]s} angewendet",
+        .strategy_rebase = "Die Commits von {[current]s} werden erneut auf Basis von {[branch]s} angewendet",
 
         .delete_tags_item = .{ .one = "Tag {[tags]s} löschen", .other = "Tags {[tags]s} löschen" },
         .export_tag = "{[tag]s} als ZIP exportieren\u{a0}…",

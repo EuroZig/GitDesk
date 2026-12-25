@@ -902,9 +902,14 @@ pub const Run = struct {
         return (try r.exec(args)).code == 0;
     }
 
-    /// Fails as `GitFailed` because of `output`.
+    /// Fails as `GitFailed` because of `output`. The cause of a command run with `--progress` leaves
+    /// out the lines of progress it printed (`withoutProgress`).
     pub fn failed(r: *Run, args: []const []const u8, output: Output) Error {
-        const said = std.mem.trim(u8, if (output.stderr.len != 0) output.stderr else output.stdout, " \t\r\n");
+        const progress = for (args) |arg| {
+            if (std.mem.eql(u8, arg, "--progress")) break true;
+        } else false;
+        const stderr = if (progress) try withoutProgress(r.arena, output.stderr) else output.stderr;
+        const said = std.mem.trim(u8, if (stderr.len != 0) stderr else output.stdout, " \t\r\n");
         r.cause = if (said.len != 0)
             said
         else
@@ -1176,6 +1181,47 @@ fn parseProgress(text: []const u8) ?Progress {
     return .{ .phase = rest[0..colon], .percent = @floatFromInt(percent) };
 }
 
+/// `text` of git's error output without its progress: what `parseProgress` reads, and the counts
+/// git prints of what has no total (`counted`). Of a line, each update git ended with a carriage
+/// return is left out, and the line with them where nothing else is left of it.
+fn withoutProgress(arena: Allocator, text: []const u8) Allocator.Error![]const u8 {
+    var kept: std.ArrayList(u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var first = true;
+    while (lines.next()) |whole| {
+        var pieces = std.mem.splitScalar(u8, whole, '\r');
+        var said: std.ArrayList(u8) = .empty;
+        var told = false;
+        while (pieces.next()) |piece| {
+            if (parseProgress(piece) != null or counted(piece)) {
+                told = true;
+            } else if (std.mem.trim(u8, piece, " \t").len != 0) {
+                if (said.items.len != 0) try said.append(arena, ' ');
+                try said.appendSlice(arena, piece);
+            }
+        }
+        if (told and said.items.len == 0) continue;
+        if (!first) try kept.append(arena, '\n');
+        first = false;
+        try kept.appendSlice(arena, if (told) said.items else whole);
+    }
+    return kept.items;
+}
+
+/// Whether `text` is a line of progress of what has no total: `Enumerating objects: 5, done.`,
+/// a phase and a count, with `remote: ` before it for what the other side counts.
+fn counted(text: []const u8) bool {
+    var rest = std.mem.trim(u8, text, " \t");
+    if (std.mem.startsWith(u8, rest, "remote: ")) rest = rest["remote: ".len..];
+    const colon = std.mem.findScalar(u8, rest, ':') orelse return false;
+    if (colon == 0) return false;
+    const count = std.mem.trimStart(u8, rest[colon + 1 ..], " ");
+    const digits = for (count, 0..) |c, i| {
+        if (!std.ascii.isDigit(c)) break i;
+    } else count.len;
+    return digits != 0 and (digits == count.len or std.mem.startsWith(u8, count[digits..], ", "));
+}
+
 /// The version `git --version` prints: `git version ` and its numbers, the first word after it.
 /// The first three numbers are read, and what follows them is left out, as the build of Apple's
 /// git in `2.54.0 (Apple Git-157)` and that of Git for Windows in `2.56.1.windows.1`. A version of
@@ -1247,6 +1293,82 @@ test "a progress line of git has a phase and a percentage" {
     try expectEqual(null, parseProgress("From /tmp/origin"));
     try expectEqual(null, parseProgress("remote: Enumerating objects: 5, done."));
     try expectEqual(null, parseProgress(""));
+}
+
+test "the cause of a command that tells progress is git's words without the lines of progress" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var r: Run = .{ .git = undefined, .io = undefined, .arena = arena.allocator(), .cwd = "" };
+
+    // A push a hook of the remote declines: git's counts, the hook's words after `remote: `, then
+    // git's error.
+    const pushed =
+        "Enumerating objects: 4, done.\n" ++
+        "Counting objects:  25% (1/4)\rCounting objects: 100% (4/4)\rCounting objects: 100% (4/4), done.\n" ++
+        "Delta compression using up to 10 threads\n" ++
+        "Compressing objects: 100% (2/2), done.\n" ++
+        "Writing objects:  33% (1/3)\rWriting objects: 100% (3/3), 260 bytes | 260.00 KiB/s, done.\n" ++
+        "Total 3 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)\n" ++
+        "remote: no pushes here        \n" ++
+        "error: failed to push some refs to '/tmp/origin.git'\n";
+    const push: []const []const u8 = &.{ "push", "--porcelain", "--progress", "--", "origin", "main" };
+    try std.testing.expectEqual(error.GitFailed, r.failed(push, .{ .stdout = "", .stderr = pushed, .code = 1 }));
+    try expectEqualStrings(
+        "Delta compression using up to 10 threads\n" ++
+            "Total 3 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)\n" ++
+            "remote: no pushes here        \n" ++
+            "error: failed to push some refs to '/tmp/origin.git'",
+        r.cause,
+    );
+
+    // A fetch whose ref git can't update: the other side's counts after `remote: `, then git's.
+    const fetched =
+        "remote: Enumerating objects: 5, done.        \n" ++
+        "remote: Counting objects:  20% (1/5)        \rremote: Counting objects: 100% (5/5)        \r" ++
+        "remote: Counting objects: 100% (5/5), done.        \n" ++
+        "remote: Compressing objects: 100% (2/2), done.        \n" ++
+        "remote: Total 3 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)        \n" ++
+        "Unpacking objects:  33% (1/3)\rUnpacking objects: 100% (3/3)\r" ++
+        "Unpacking objects: 100% (3/3), 250 bytes | 250.00 KiB/s, done.\n" ++
+        "error: cannot lock ref 'refs/remotes/origin/x': unable to resolve reference\n" ++
+        "From /tmp/origin\n" ++
+        " ! [new branch]      x          -> origin/x  (unable to update local ref)\n";
+    const fetch: []const []const u8 = &.{ "fetch", "--progress", "--prune", "--", "origin" };
+    try std.testing.expectEqual(error.GitFailed, r.failed(fetch, .{ .stdout = "", .stderr = fetched, .code = 1 }));
+    try expectEqualStrings(
+        "remote: Total 3 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)        \n" ++
+            "error: cannot lock ref 'refs/remotes/origin/x': unable to resolve reference\n" ++
+            "From /tmp/origin\n" ++
+            " ! [new branch]      x          -> origin/x  (unable to update local ref)",
+        r.cause,
+    );
+
+    // An update of progress the error follows on its line leaves the error.
+    try std.testing.expectEqual(error.GitFailed, r.failed(fetch, .{
+        .stdout = "",
+        .stderr = "Receiving objects:  10% (1/10)\rfatal: early EOF\n",
+        .code = 128,
+    }));
+    try expectEqualStrings("fatal: early EOF", r.cause);
+
+    // A stderr of progress alone leaves what git printed on stdout.
+    const porcelain = "To /tmp/origin.git\n!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone";
+    try std.testing.expectEqual(error.GitFailed, r.failed(push, .{
+        .stdout = porcelain ++ "\n",
+        .stderr = "Enumerating objects: 3, done.\nWriting objects: 100% (3/3), done.\n",
+        .code = 1,
+    }));
+    try expectEqualStrings(porcelain, r.cause);
+
+    // A command without `--progress` keeps the whole of what git said.
+    const merged = "Updating files: 100% (2/2), done.\nerror: your local changes would be overwritten";
+    try std.testing.expectEqual(error.GitFailed, r.failed(&.{"merge"}, .{
+        .stdout = "",
+        .stderr = merged ++ "\n",
+        .code = 1,
+    }));
+    try expectEqualStrings(merged, r.cause);
 }
 
 test "git gets the variables the settings name, and those GitDesk sets, and nothing else" {

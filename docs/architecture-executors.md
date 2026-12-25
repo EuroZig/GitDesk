@@ -596,7 +596,8 @@ Why: [ADR 0042](adr/index.md#0042).
 
 ## Failures
 
-- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
+- **A failure of git** is the error `Git.Failed` with what git printed as its cause; of a command
+  run with `--progress`, without its lines of progress, which the progress told reads. A push or a
   publish the remote refuses as it has commits the push lacks, which a fetch ends, is
   `Git.PushRejected`, which opens `PushRejectedDialog`
   ([ADR 0109](adr/index.md#0109)): a ref `git push --porcelain` says is `[rejected]` for

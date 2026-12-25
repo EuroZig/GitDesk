@@ -201,12 +201,16 @@ final class WindowContent: NSSplitViewController {
         // AppKit begins the panes at their least widths: they begin where the user left them.
         placing = false
         // Once this layout is done: a position set while the split view lays out doesn't hold.
+        // An event handled before it may have put other panes in the window: the whole view
+        // alone has no divider, and panes put beside the sidebar since are placed once laid out.
         DispatchQueue.main.async { [self] in
-            if !sidebarItem.isCollapsed { splitView.setPosition(sidebarWidth, ofDividerAt: 0) }
-            if paned {
+            if placing { return }
+            if sided, splitView.arrangedSubviews.count >= 2, !sidebarItem.isCollapsed {
+                splitView.setPosition(sidebarWidth, ofDividerAt: 0)
+            }
+            if sided, paned, splitView.arrangedSubviews.count == 3 {
                 splitView.layoutSubtreeIfNeeded()
-                let listStart = splitView.arrangedSubviews.count == 3 ? splitView.arrangedSubviews[1].frame.minX : 0
-                splitView.setPosition(listStart + listWidth, ofDividerAt: 1)
+                splitView.setPosition(splitView.arrangedSubviews[1].frame.minX + listWidth, ofDividerAt: 1)
             }
             placed = true
         }

@@ -119,6 +119,9 @@ final class IssueDetailView {
     private let comment: ActionButton
     private let closeIssue: ActionButton
     private let commentArea: NSStackView
+    /// The description's heading and what it shows under it, read or edited: made once, as the
+    /// description's editor stays in it while the page is drawn again.
+    private let descriptionBlock = column([], spacing: 6)
     /// The description edited and the comment, which complete the word being typed, as the model's
     /// `completion` lists it.
     private let completing: CompletingFields
@@ -324,17 +327,14 @@ final class IssueDetailView {
         if details != drawn {
             drawn = details
             // The page stays, empty under the placeholder, as the toolbar draws over a view that scrolls.
-            // A field being typed into keeps the focus and its caret while the page is laid out anew
-            // around it, as when the minute of a date the page says turns. Another issue shown, as the
-            // one New Issue created, takes the focus out of the page: what was typed was for the other.
-            let typing = typedInto()
+            // A field being typed into stays in place, its editing and the undo of its typing with it,
+            // while the page is laid out anew around it, as when the minute of a date the page says
+            // turns. Another issue shown, as the one New Issue created, takes the focus out of the
+            // page: what was typed was for the other.
+            let typing = typedInto
             let another = details?.id != was?.id
             if let details { draw(details) } else { clear() }
-            if typing != nil, another {
-                view.window?.makeFirstResponder(nil)
-            } else if let typing {
-                keepTyping(typing)
-            }
+            if typing, another { view.window?.makeFirstResponder(nil) }
             if another {
                 scroll.contentView.scroll(to: .zero)
                 scroll.reflectScrolledClipView(scroll.contentView)
@@ -422,21 +422,11 @@ final class IssueDetailView {
         picker.open(under: button, below: button.superview, in: view)
     }
 
-    /// The field of the page that is typed into, a text field by its field editor, and its selection.
-    private func typedInto() -> (field: NSView, selection: NSRange)? {
-        guard let editor = view.window?.firstResponder as? NSTextView, editor.isDescendant(of: page)
+    /// Whether a field of the page is typed into, a text field by its field editor.
+    private var typedInto: Bool {
+        guard let editor = view.window?.firstResponder as? NSTextView else { return false }
+        return editor.isDescendant(of: page)
             || (editor.isFieldEditor && (editor.delegate as? NSView)?.isDescendant(of: page) == true)
-        else { return nil }
-        let field = editor.isFieldEditor ? editor.delegate as? NSView : editor
-        return field.map { ($0, editor.selectedRange()) }
-    }
-
-    /// Gives `typing.field` the focus again with its selection, where the page drawn anew holds it.
-    private func keepTyping(_ typing: (field: NSView, selection: NSRange)) {
-        guard let window = view.window, typing.field.isDescendant(of: page),
-              window.firstResponder !== typing.field, window.makeFirstResponder(typing.field) else { return }
-        let editor = typing.field as? NSTextView ?? (typing.field as? NSTextField)?.currentEditor() as? NSTextView
-        editor?.setSelectedRange(typing.selection)
     }
 
     /// Makes `box`, which holds `text`, as tall as its text, within `lines`; past that it scrolls.
@@ -458,15 +448,38 @@ final class IssueDetailView {
 
     private func clear() {
         page.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        forget()
+    }
+
+    /// Forgets the links, the readers and the menus drawn.
+    private func forget() {
         links = []
         commitLinks = []
         readers = []
         pickers = []
     }
 
-    /// Lays the page out anew for `issue`.
+    /// Makes `views` the arranged subviews of `stack`, in their order, and returns those it added:
+    /// each it holds already stays where it is, so a field typed into goes on being edited.
+    private static func arrange(_ stack: NSStackView, _ views: [NSView]) -> [NSView] {
+        let kept = Set(views.map(ObjectIdentifier.init))
+        for view in stack.arrangedSubviews where !kept.contains(ObjectIdentifier(view)) {
+            view.removeFromSuperview()
+        }
+        var added: [NSView] = []
+        for (place, view) in views.enumerated() {
+            let arranged = stack.arrangedSubviews
+            if place < arranged.count, arranged[place] === view { continue }
+            if view.superview !== stack { added.append(view) }
+            stack.insertArrangedSubview(view, at: place)
+        }
+        return added
+    }
+
+    /// Lays the page out anew for `issue`, around the fields that stay.
     private func draw(_ issue: Details) {
-        clear()
+        forget()
+        var arranged: [NSView] = []
         let titleRow: NSView
         if issue.editingTitle {
             titleRow = titleEditor
@@ -477,7 +490,7 @@ final class IssueDetailView {
             line.alignment = .firstBaseline
             titleRow = line
         }
-        page.addArrangedSubview(titleRow)
+        arranged.append(titleRow)
 
         // The line under the title: each of its items a label of its own.
         let shortId = small(issue.shortId, mono: true, id: "issue.shortId")
@@ -502,7 +515,7 @@ final class IssueDetailView {
         meta.append(row([symbol("person", size: 11), author], spacing: 4))
         meta.append(row([symbol("clock", size: 11), date], spacing: 4))
         let line = leading(meta, spacing: 12)
-        page.addArrangedSubview(line)
+        arranged.append(line)
         var wide: [NSView] = [titleRow, line]
 
         // The fields, each label at the trailing side of its column, and each value followed by the
@@ -583,8 +596,7 @@ final class IssueDetailView {
             grid.row(at: place).yPlacement = .center
         }
         let fieldsLine = leading([grid], spacing: 0)
-        page.setCustomSpacing(16, after: line)
-        page.addArrangedSubview(fieldsLine)
+        arranged.append(fieldsLine)
         wide.append(fieldsLine)
 
         // The description under its heading, with Edit, or edited; then the comments, as they were
@@ -606,8 +618,7 @@ final class IssueDetailView {
         } else if !issue.description.isEmpty {
             description.append(read(issue.description, of: nil, id: "issue.description"))
         }
-        let descriptionBlock = column(description, spacing: 6)
-        for part in description {
+        for part in Self.arrange(descriptionBlock, description) {
             part.widthAnchor.constraint(equalTo: descriptionBlock.widthAnchor).isActive = true
         }
         var texts: [NSView] = [descriptionBlock]
@@ -622,14 +633,13 @@ final class IssueDetailView {
         }
         texts.append(commentArea)
         for part in texts {
-            let line = separator()
-            page.addArrangedSubview(line)
-            line.widthAnchor.constraint(equalTo: page.widthAnchor, constant: -40).isActive = true
-            page.addArrangedSubview(part)
+            arranged += [separator(), part]
         }
-        for part in wide + texts {
+        // Each part as wide as the page, made so once, as it is added.
+        for part in Self.arrange(page, arranged) {
             part.widthAnchor.constraint(equalTo: page.widthAnchor, constant: -40).isActive = true
         }
+        page.setCustomSpacing(16, after: line)
     }
 
     /// The menu of the field `name`, titled `title` for VoiceOver and in its help, that sends

@@ -344,7 +344,12 @@
 #                        as a code span and saved so, and of a person after `@`, by name or by the
 #                        login a `[person]` of `.gitissuez` gives, and the line by each that names
 #                        the four, `@` a person's
-#   issue-rich-text      an issue's description read and edited as rich text, light and dark: each
+#   issue-redraw         an issue's page drawn anew by a comment written from outside while a field
+#                        is typed into, the comment and the description edited with their list
+#                        open, the comment with a composition, and the title edited: each field
+#                        keeps the focus, its list, which Return takes, its composition, and the
+#                        title the undo of its typing
+#   issue-rich-text     an issue's description read and edited as rich text, light and dark: each
 #                        block it knows drawn as it looks, HTML as its source and a table as its
 #                        cells, a link read opened, a word made bold by ⌘B and saved, its paragraph
 #                        alone written anew and read bold, the table byte for byte as it was; the
@@ -609,7 +614,7 @@ issue-authors hidden-issues
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text code-block-paste code-block-kind table-line-paste replaced-undo
+issue-completion issue-redraw issue-rich-text code-block-paste code-block-kind table-line-paste replaced-undo
 issue-table issue-table-edit issue-references
 patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
@@ -8335,6 +8340,74 @@ git issue show "$issue" --raw | grep -qF "See #$short after $older, Bob Builder 
 git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c in \`new.txt\`"
 new="$(issue_id "Say the numbers")"
 git issue show "$new" --raw | grep -qF "Like #$short after $older by Bob Builder, @ada-l or a\\@b.c"
+}
+
+# ---- an issue's page drawn anew around the field typed into ----
+part_issue_redraw() {
+begin issue-redraw
+numbers_repo
+issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | created)"
+short="$(printf %.7s "$issue")"
+open_repo
+# A comment written from outside draws the page anew while a field is typed into, each by a key,
+# as a person's typing begins its editing: the comment's and the description's, edited, with their
+# list open, the comment's with an input method's composition, and the title's, edited. Each field
+# keeps the focus, its text, its list, which Return then takes, its composition, and the title the
+# undo of its typing.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 1
+select issue:$issue
+expect issue.title Spell every number
+click issue.comment.field
+type issue.comment.field See #spel
+key l
+expect issue.comment.field See #spell
+rows completion.list 1
+run git -C $tmp/repo issue comment $issue -m "Written from outside." > /dev/null
+expect issue.comment:0.text Written from outside.
+rows completion.list 1
+focused issue.comment.field
+snapshot $out/issue-redraw-1-comment
+key return
+gone completion.list
+expect issue.comment.field See #$short
+compose issue.comment.field か
+composing issue.comment.field か
+run git -C $tmp/repo issue comment $issue -m "Written from outside again." > /dev/null
+expect issue.comment:1.text Written from outside again.
+focused issue.comment.field
+composing issue.comment.field か
+click issue.title.edit
+focused issue.title.field
+key x
+expect issue.title.field x
+run git -C $tmp/repo issue comment $issue -m "Written from outside a third time." > /dev/null
+expect issue.comment:2.text Written from outside a third time.
+focused issue.title.field
+snapshot $out/issue-redraw-2-title
+key cmd+z
+expect issue.title.field Spell every number
+click issue.title.cancel
+gone issue.title.field
+click issue.description.edit
+focused issue.description.field
+type issue.description.field Words #spel
+key l
+expect issue.description.field Words #spell
+rows completion.list 1
+run git -C $tmp/repo issue comment $issue -m "Written from outside a fourth time." > /dev/null
+expect issue.comment:3.text Written from outside a fourth time.
+rows completion.list 1
+focused issue.description.field
+snapshot $out/issue-redraw-3-description
+key return
+gone completion.list
+expect issue.description.field Words #$short
+quit
+SCRIPT
+session
 }
 
 # ---- an issue's description edited as rich text ----

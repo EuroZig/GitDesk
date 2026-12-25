@@ -115,6 +115,10 @@
 //                        for a line break
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
+//   compose <id> <text>  the text as an input method's composition, marked, at the caret of the
+//                        text view or the text field being edited
+//   composing <id> <text>  until the text view or the text field being edited holds this text
+//                        marked, as a composition not yet committed
 //   choose <id> <text>   picks the item with this text from the list of a combo box or a popup, or
 //                        the segment with this label of a segmented control, as a click on it
 //   option <id> <text>   until the list of a combo box or a popup offers an item with this text, or
@@ -1918,6 +1922,18 @@ final class UIScript {
                 return retry(why)
             }
             post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
+        case "compose", "composing":
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            guard let editor = view as? NSTextView ?? (view as? NSTextField)?.currentEditor() as? NSTextView
+            else { return retry("\(argument) is not being edited") }
+            if command[0] == "compose" {
+                editor.setMarkedText(rest, selectedRange: NSRange(location: (rest as NSString).length, length: 0),
+                                     replacementRange: NSRange(location: NSNotFound, length: 0))
+                break
+            }
+            let marked = editor.hasMarkedText()
+                ? (editor.string as NSString).substring(with: editor.markedRange()) : nil
+            if marked != rest { return retry("\(argument) composes \(marked.map { "\"\($0)\"" } ?? "nothing")") }
         case "type":
             // The caret after the text, as typing leaves it.
             if let view = find(argument) as? NSTextView {

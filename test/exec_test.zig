@@ -2559,6 +2559,59 @@ test "a branch `a` and a branch `a/b` can't both be made, either way" {
     }
 }
 
+test "a cherry-pick and a revert of several that stop at a conflict wait in a repository of reftables" {
+    // git keeps `CHERRY_PICK_HEAD` and `REVERT_HEAD` as refs of the reftables there, and writes no
+    // file of either; the list of the commits left is a file still.
+    for ([_]Series{ .cherry_pick, .revert }) |series| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        try s.write(sandbox.global_config, "[init]\n\tdefaultBranch = main\n\tdefaultRefFormat = reftable\n");
+        const repo = try resolvedInSeries(s, series, "resolved\n", .none);
+        // Where the git of the test has no reftables.
+        const format = s.git("work", &.{ "rev-parse", "--show-ref-format" }) catch return error.SkipZigTest;
+        if (!std.mem.eql(u8, trimmed(format), "reftable")) return error.SkipZigTest;
+        const head_ref = if (series == .cherry_pick) "CHERRY_PICK_HEAD" else "REVERT_HEAD";
+        try expect(!try s.exists(series.placeFile()));
+        try expect(try s.exists("work/.git/sequencer/todo"));
+        const start = try s.revParse("work", "HEAD");
+        const operation: t.Operation = if (series == .cherry_pick) .cherryPick else .revert;
+        try expectEqual(operation, (try s.status(repo)).operation.?);
+
+        // Continued, the first step is committed and the second stops at its conflict: the continue
+        // did what it was asked, as the commit picked is another.
+        const first = try s.revParse("work", head_ref);
+        try s.call(.@"Git.Continue", repo, {});
+        const next = try s.status(repo);
+        try expectEqual(operation, next.operation.?);
+        try expectEqual(1, next.conflicts.len);
+        try expectEqualStrings("b.txt", next.conflicts[0].path);
+        try expect(!std.mem.eql(u8, first, try s.revParse("work", head_ref)));
+
+        // Given up: the branch is where the series started, and nothing waits.
+        try s.call(.@"Git.Abort", repo, {});
+        const aborted = try s.status(repo);
+        try expectEqual(null, aborted.operation);
+        try expectEqual(0, aborted.conflicts.len);
+        try expectEqualStrings(start, try s.revParse("work", "HEAD"));
+        try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", head_ref });
+
+        // Stopped again at the first step alone, with no list of commits left, resolved and
+        // continued: it is committed, and nothing waits.
+        const alone = if (series == .cherry_pick) "topic~1" else "HEAD~2";
+        try s.gitFails("work", &.{ series.command(), "--no-edit", alone });
+        try expect(!try s.exists("work/.git/sequencer"));
+        const one = try s.status(repo);
+        try expectEqual(operation, one.operation.?);
+        try expectEqualStrings("a.txt", one.conflicts[0].path);
+        try s.write("work/a.txt", "resolved\n");
+        _ = try s.git("work", &.{ "add", "--", "a.txt" });
+        try s.call(.@"Git.Continue", repo, {});
+        try expectEqual(null, (try s.status(repo)).operation);
+        try expect(!std.mem.eql(u8, start, try s.revParse("work", "HEAD")));
+        try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", head_ref });
+    }
+}
+
 test "no branch name git takes has an empty part between slashes" {
     const s = try Sandbox.create();
     defer s.destroy();

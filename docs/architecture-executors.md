@@ -327,7 +327,12 @@ Why: [ADR 0042](adr/index.md#0042).
   untracked files it took, which are new. The operation is the merge, rebase, cherry-pick,
   revert or `git am` git keeps a file or folder of: a squash merge that waits for its commit
   (`SQUASH_MSG`) is a merge, a cherry-pick or a revert of several commits is named while git's
-  sequencer has commits left, and `rebase-apply` that holds `applying` is a `git am`. A rebase
+  sequencer has commits left, and `rebase-apply` that holds `applying` is a `git am`. A
+  repository that keeps its refs in reftables holds `CHERRY_PICK_HEAD` and `REVERT_HEAD` as refs
+  and writes no file of either: where the folder `reftable` that `git rev-parse --git-path`
+  names is there and the file is missing, `git rev-parse --verify` is asked for the ref, for the
+  operation and for its place, and a repository of loose refs asks nothing more than a look
+  for that folder (`test/exec_test.zig`, "… wait in a repository of reftables"). A rebase
   whose folder `rebase-merge` holds `amend` and whose last step done is an `edit` waits for the
   commit to be changed: the status says `editing`
   ([ADR 0168](adr/index.md#0168)).

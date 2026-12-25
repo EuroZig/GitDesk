@@ -18,7 +18,8 @@ const Run = git.Run;
 const cut = refs_of.cut;
 
 /// What waits to be continued, as git keeps it: each is a file or folder of
-/// the repository, looked for in this order.
+/// the repository, looked for in this order. A repository that keeps its refs in reftables holds
+/// `CHERRY_PICK_HEAD` and `REVERT_HEAD` as refs, which git is asked for where the file is missing.
 pub const Waiting = enum {
     /// `rebase-merge`: a rebase by git's sequencer, which drops a commit that
     /// a resolution left empty.
@@ -105,6 +106,9 @@ pub const PathLine = enum {
     shallow,
     /// What a fetch writes.
     fetch_head,
+    /// The folder of the reftables of the working tree, there where the repository keeps its refs
+    /// in reftables, which hold `CHERRY_PICK_HEAD` and `REVERT_HEAD` as refs and not as files.
+    reftable,
     /// The top of the working tree, as `git worktree list` names it.
     top,
 
@@ -120,6 +124,7 @@ pub const PathLine = enum {
             .sequencer_todo => "sequencer/todo",
             .shallow => "shallow",
             .fetch_head => "FETCH_HEAD",
+            .reftable => "reftable",
             .top => null,
         };
     }
@@ -170,8 +175,9 @@ pub const Found = struct {
     paths: []const u8,
 
     /// Where what waits stands in its series, read from the file git keeps of it: one read of a
-    /// file. Null for a merge and a squash merge, which have no next step, and where the file
-    /// can't be read or doesn't say a step
+    /// file, and in a repository of reftables, the ref of the commit picked asked of git. Null for
+    /// a merge and a squash merge, which have no next step, and where the file can't be read or
+    /// doesn't say a step
     /// (docs/adr/index.md#0187).
     pub fn place(f: Found, r: *Run) (Allocator.Error || Io.Cancelable)!?Place {
         // The file of the place: inside the folder git keeps, or the file itself.
@@ -184,8 +190,16 @@ pub const Found = struct {
         const path = try r.absolute(pathOf(f.paths, f.waiting.kept()) orelse return null);
         const file = if (inside) |name| try std.fs.path.join(r.arena, &.{ path, name }) else path;
         const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
-            // No commit is picked while commits are left after one committed by hand.
-            error.FileNotFound => return if (inside == null) .none else null,
+            error.FileNotFound => {
+                if (inside != null) return null;
+                // A repository of reftables keeps the commit picked as a ref; no commit is picked
+                // while commits are left after one committed by hand.
+                const head = reftableHead(r, f.paths, f.waiting.kept()) catch |failed| switch (failed) {
+                    error.OutOfMemory, error.Canceled => |stop| return stop,
+                    else => return null,
+                };
+                return if (head) |commit| .{ .commit = commit } else .none;
+            },
             error.OutOfMemory, error.Canceled => |stop| return stop,
             else => return null,
         };
@@ -233,7 +247,12 @@ pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     const told = [_]Waiting{ .rebase_merge, .rebase_apply, .cherry_pick, .merge, .revert, .squash_merge };
     for (told) |kind| {
         const absolute = try r.absolute(pathOf(text, kind.kept()) orelse return null);
-        if (!try disk.exists(r.io, absolute)) continue;
+        if (!try disk.exists(r.io, absolute)) {
+            // A repository of reftables keeps the commit picked or reverted as a ref.
+            const as_ref = kind == .cherry_pick or kind == .revert;
+            if (as_ref and try reftableHead(r, text, kind.kept()) != null) return kind;
+            continue;
+        }
         // git marks the folder of a `git am` as its own with the file `applying`.
         if (kind == .rebase_apply) {
             const applying = try std.fs.path.join(r.arena, &.{ absolute, "applying" });
@@ -247,6 +266,16 @@ pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     const todo_file = try r.absolute(pathOf(text, .sequencer_todo) orelse return null);
     const todo = try disk.readFile(r.arena, r.io, todo_file, disk.read_limit) orelse return null;
     return sequencerKind(todo);
+}
+
+/// The commit the ref of `line`, `CHERRY_PICK_HEAD` or `REVERT_HEAD`, names where the repository
+/// keeps its refs in reftables: there git holds both as refs, and writes no file of either. Asked
+/// of git only where the folder of the reftables that `paths`, what `operation_args` printed,
+/// names is there; null where it is not, and where the ref names no commit.
+fn reftableHead(r: *Run, paths: []const u8, line: PathLine) git.Error!?[]const u8 {
+    const folder = try r.absolute(pathOf(paths, .reftable) orelse return null);
+    if (!try disk.exists(r.io, folder)) return null;
+    return r.commitOf(line.gitName().?);
 }
 
 /// Whether the rebase whose folder `rebase-merge` is at `folder` stopped at an `edit` step to
@@ -484,10 +513,12 @@ test "each line of the paths is the one its name asks for" {
     try expectEqualStrings("rebase-merge", operation_args[2]);
     try expectEqualStrings("FETCH_HEAD", operation_args[2 * @as(usize, @backingInt(PathLine.fetch_head)) + 2]);
     try expectEqualStrings("--show-toplevel", operation_args[operation_args.len - 1]);
-    const paths = ".git/rebase-merge\r\n.git/rebase-apply\n" ++ "x\nx\nx\nx\nx\nx\n" ++ ".git/FETCH_HEAD\n/r/w\n";
+    const paths = ".git/rebase-merge\r\n.git/rebase-apply\n" ++ "x\nx\nx\nx\nx\nx\n" ++
+        ".git/FETCH_HEAD\n.git/reftable\n/r/w\n";
     try expectEqualStrings(".git/rebase-merge", pathOf(paths, .rebase_merge).?);
     try expectEqualStrings(".git/rebase-apply", pathOf(paths, .rebase_apply).?);
     try expectEqualStrings(".git/FETCH_HEAD", pathOf(paths, .fetch_head).?);
+    try expectEqualStrings(".git/reftable", pathOf(paths, .reftable).?);
     try expectEqualStrings("/r/w", pathOf(paths, .top).?);
     try expectEqual(null, pathOf("", .top));
 }

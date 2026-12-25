@@ -116,6 +116,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// A click on the icon in the Dock, or an `open` of the app, while it runs: with no window open
+    /// the core is asked for a new one, where it offers it (`Windows.reopen`); with one, minimized
+    /// or not, AppKit does its own, which brings a minimized one back. AppKit's opening of an
+    /// untitled document is not the app's: answering true where the core offers no new window does
+    /// nothing more.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        !(windows?.reopen() ?? false)
+    }
+
     func applicationWillTerminate(_: Notification) {
         session?.destroy()
     }

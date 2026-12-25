@@ -260,6 +260,11 @@
 //                        click on it does, once the toolbar has it
 //   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
 //   activate             as if the app became active again
+//   reopen               as if the app's icon in the Dock was clicked while it runs: the delegate's
+//                        `applicationShouldHandleReopen`, and where it answers true and no window
+//                        is visible, AppKit's own, which brings the first minimized window back
+//   minimize             minimizes the main window, as its yellow button does
+//   minimized <count>    until this many of the app's windows are minimized
 //   speaks <code>        macOS gave the app its bundle's localization of this code, such as de, and
 //                        until no window on screen, open menu or menu of the menu bar shows a text of
 //                        the machine's or a word of the shell's in English that the language words
@@ -603,8 +608,8 @@ final class UIScript {
         "text", "righttext", "textdrag", "textword", "findtype", "typeat", "textclick", "linedrag", "textfind",
         "textafter", "drop", "dragover", "dragend", "carddrop",
         "cardover", "cardrefused", "width",
-        "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
-        "openfile", "quit", "driveact",
+        "sidebarwidth", "leave", "toolbar", "activate", "reopen", "minimize", "handed", "chooser", "save", "browser",
+        "browserrefuses", "openfile", "quit", "driveact",
     ]
 
     /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
@@ -2414,6 +2419,20 @@ final class UIScript {
             NSPasteboard.general.setString(words, forType: .string)
         case "activate":
             shell?.activated()
+        case "reopen":
+            // AppKit hands the Dock's reopen to the delegate, and does its own where it answers true.
+            let visible = NSApp.windows.contains { $0.isVisible && !($0 is NSPanel) }
+            let delegate = NSApp.delegate
+            if delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: visible) ?? true, !visible {
+                NSApp.windows.first { $0.isMiniaturized }?.deminiaturize(nil)
+            }
+        case "minimize":
+            guard let window = mainWindow else { return retry("the app has no main window") }
+            window.miniaturize(nil)
+        case "minimized":
+            guard let count = Int(argument) else { fail("\(argument) is no count") }
+            let minimized = windows?.open.values.filter(\.window.isMiniaturized).count ?? 0
+            if minimized != count { return retry("\(minimized) windows are minimized") }
         case "speaks":
             let given = Bundle.main.preferredLocalizations.first ?? ""
             if given != argument { fail("macOS gave the app the localization \(given), not \(argument)") }

@@ -350,6 +350,9 @@ Run by hand alone:
   state
 - [ ] A folder dropped on GitDesk's icon in the Dock, of a repository of the list and of none:
   its window comes forward, or Add Local Repository opens with the folder
+- [ ] A click on GitDesk's icon in the Dock with its last window closed, which opens the window
+  of no repository, and with its one window minimized, which comes back and opens no other: the
+  smoke test calls the delegate's reopen as the Dock does, by its UI script
 - [ ] A long notice over the diff of a window at its least width, which wraps within its box and
   pushes the diff down; VoiceOver reading the notice of a dialog and of
   the changes

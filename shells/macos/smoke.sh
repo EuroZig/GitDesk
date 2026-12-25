@@ -507,6 +507,9 @@
 #   login-shell          the app started without PWD, as from the Dock: a fetch over ssh by the
 #                        GIT_SSH_COMMAND a login shell of the part's sets, which the app asked;
 #                        then a login shell whose profile hangs, which the app ends
+#   reopen               a click on the icon in the Dock: with the window minimized, which comes
+#                        back and no other opens; with the last window closed, which opens the
+#                        window of no repository
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
 #   quit-waits           Quit while two windows each commit, held by a hook: the overlay of the
@@ -583,7 +586,7 @@
 # each step in the folder it prints, by the same names whichever parts run: `snapshot <name>`
 # leaves the window as <name>.png and what is over it as <name>.sheet.png, <name>.menu.png and
 # the like. It leaves the logs of the sessions it records there too, session.log, asking.log,
-# quit-at-start.log, drive.log and choose-panel.log (`zig build replay -- <folder>/session.log`
+# reopen.log, quit-at-start.log, drive.log and choose-panel.log (`zig build replay -- <folder>/session.log`
 # replays one). Copies land on the user's clipboard.
 #
 # Build first: `zig build shell`. Its argument is the program that serves a remote over HTTP
@@ -611,7 +614,7 @@ issue-table issue-table-edit issue-references
 patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
-trust missing git-asks login-shell quit-at-start quit-waits drive choose-panel"
+trust missing git-asks login-shell reopen quit-at-start quit-waits drive choose-panel"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -12428,6 +12431,33 @@ if ps -p "$shell" -o comm= | grep -q zsh; then
     echo > "$tmp/hang.fifo"
 fi
 test "$left" = 0
+}
+
+# ---- a reopen, by the Dock ----
+part_reopen() {
+begin reopen
+numbers_repo
+open_repo
+# A click on the icon in the Dock while the app runs: with the window minimized, AppKit brings it
+# back and the shell sends nothing; with the last window closed, the shell sends the app's New
+# Window, which opens the window of no repository, and that window alone.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+minimize
+minimized 1
+reopen
+minimized 0
+rows changes.files 1
+key cmd+w
+gone changes.files
+reopen
+wait blank.addLocal
+title No Repository
+snapshot $out/reopen-no-window
+quit
+SCRIPT
+GITDESK_RECORD="$out/reopen.log" session
+test "$(grep -c '"action":"window.new"' "$out/reopen.log")" = 1
 }
 
 # ---- a quit at the start ----

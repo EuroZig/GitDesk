@@ -164,6 +164,14 @@ final class Windows: NSObject, NSMenuItemValidation {
         }
     }
 
+    /// The app was reopened, by the Dock or `open`: with no window open, the app's New Window is
+    /// sent where the core offers it, which opens the window of no repository. Whether it was sent.
+    func reopen() -> Bool {
+        guard open.isEmpty, appActions.contains(GD_ACTION_window_new) else { return false }
+        app.send(gd_send_window_new)
+        return true
+    }
+
     /// The app became active again: each window of a repository reads its working tree again.
     func activated() {
         for window in open.values { (window as? Shell)?.activated() }

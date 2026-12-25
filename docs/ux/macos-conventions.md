@@ -2678,6 +2678,13 @@ has none for them
   windows in what the app says.
 - **Nothing critical goes in a bottom bar,** since a window is often moved with its bottom off
   the screen.
+- **An app reopened with no window shows one.** A click on the app's icon in the Dock, or an
+  `open` of it, while it runs with no window visible, is a reopen, which AppKit hands the
+  delegate's `applicationShouldHandleReopen(_:hasVisibleWindows:)` first: by default AppKit
+  brings back a window that is minimized, and an app of documents opens a new untitled one where
+  none is, as at a start with nothing to open. A delegate that answers true keeps AppKit's own;
+  one that answers false has done it itself. The page of the guidelines doesn't speak of it;
+  this is AppKit's documentation of that method.
 - The page doesn't speak of a window's title (the [toolbar's page](#toolbars) does), of tabs (the
   [menu bar's](#the-menu-bar) lists their items), of a window's size or place, of closing it, or
   of restoring windows when the app starts again.
@@ -2695,12 +2702,15 @@ New Repository… as in GitHub Desktop) opens the window of no repository. The s
 are auxiliary windows (`Windows.swift`), the settings titled by the pane shown and About "About
 GitDesk", with their close button alone. Closing a window, by its button or File › Close ⌘W, asks
 the core to close it, which it does once its calls end; the app stays with no window open, as an
-app of documents does. The core opens the windows a quit saved: the shell restores none, and sets
-nothing of tabs. A window comes to the front for what the person did in GitDesk, or asked of it
-from outside, by the Dock, `open` or the command line tool, which make the app active; what runs
-by itself, the fetch in the background, the changes read again and the minute, brings none
-forward, and a window the core brings forward while another app is active stays behind that
-app's window: an app that is not active takes no window from the one that is.
+app of documents does. A reopen then, by the Dock or `open`, sends the app's New Window where the
+core offers it, which opens the window of no repository; with a window open, minimized or not,
+the shell leaves the reopen to AppKit, which brings a minimized one back (`main.swift`). The core
+opens the windows a quit saved: the shell restores none, and sets nothing of tabs. A window comes
+to the front for what the person did in GitDesk, or asked of it from outside, by the Dock, `open`
+or the command line tool, which make the app active; what runs by itself, the fetch in the
+background, the changes read again and the minute, brings none forward, and a window the core
+brings forward while another app is active stays behind that app's window: an app that is not
+active takes no window from the one that is.
 
 ## A blank slate
 

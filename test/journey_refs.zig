@@ -1,7 +1,8 @@
 //! Journeys: the area Refs, hidden at first and shown by View, every ref of the repository grouped
 //! by its namespace with what it points at, a note, a stash and an issue's ref among them, the list
 //! narrowed by a search, a branch's, a remote branch's and a tag's row showing the history, a
-//! ref's menu copying its name and its SHA, the refs read again after a commit, and the area hidden.
+//! ref's menu copying its name and its SHA, the refs read again after a commit, a tag made and
+//! deleted on a branch shown and not checked out, and the area hidden.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -392,6 +393,57 @@ test "a fetch and a tag made while View shows the Refs read them again, with the
     try expect(try listsRef(j, a, "refs/tags/v2"));
     try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = tagged });
     try expectEqual(0, j.unresolved());
+}
+
+/// The commits "f2" and "b2" of feature-x, "f2" with the tags `tags`.
+fn featureCommits(comptime tags: []const []const u8) []const t.CommitInfo {
+    return comptime &.{
+        .{ .sha = "f2", .summary = "Start x", .pushed = false, .tags = tags },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+    };
+}
+
+test "a tag made and deleted on a commit of a branch shown and not checked out shows at once" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = featureCommits(&.{}), .total = 2 } });
+    try expectEqual(0, j.unresolved());
+
+    // The tag made reads the branch shown again after the status, with as many commits as are loaded.
+    j.send(.@"commit.contextMenu", .{ .sha = "f2" });
+    j.send(.@"commit.createTag", {});
+    j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Tag" = {} });
+    try j.answer(.@"Op.CreateTag", .{ .@"State.TagsToPush" = {} });
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    const made = try j.step(.@"Op.CreateTag", .@"Git.Log");
+    try expectEqualStrings("refs/heads/feature-x", made.from);
+    try expectEqual(0, made.offset);
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Log" = .{ .commits = featureCommits(&.{"v2"}), .total = 2 } });
+    try expectEqual(0, j.unresolved());
+    var model = try j.topModel(.HistoryView);
+    try expectEqualStrings("feature-x", model.title);
+    try expectEqualStrings("v2", model.commits.?.items[0].tags[0]);
+
+    // The tag deleted there is gone from its row as the call ends, and offered no more.
+    j.send(.@"commit.contextMenu", .{ .sha = "f2" });
+    try expectEqualStrings("Delete Tag v2", (try j.topModel(.CommitContextMenu)).deleteTag.?);
+    j.send(.@"tag.delete", {});
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("v2", (try j.step(.@"Op.DeleteTag", .@"Git.TagDelete")).tags[0]);
+    try j.answer(.@"Op.DeleteTag", .{ .@"Git.TagDelete" = {} });
+    try j.answer(.@"Op.DeleteTag", .{ .@"State.TagsToPush" = {} });
+    try j.answer(.@"Op.DeleteTag", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    try expectEqualStrings("refs/heads/feature-x", (try j.step(.@"Op.DeleteTag", .@"Git.Log")).from);
+    try j.answer(.@"Op.DeleteTag", .{ .@"Git.Log" = .{ .commits = featureCommits(&.{}), .total = 2 } });
+    try expectEqual(0, j.unresolved());
+    model = try j.topModel(.HistoryView);
+    try expectEqual(0, model.commits.?.items[0].tags.len);
+    j.send(.@"commit.contextMenu", .{ .sha = "f2" });
+    try expectEqual(null, (try j.topModel(.CommitContextMenu)).deleteTag);
 }
 
 test "a fetch while View hides the Refs reads none, and the area shown again reads them" {

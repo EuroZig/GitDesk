@@ -167,10 +167,12 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.AutosquashRequest,
         .subject = true,
     },
-    // git tag; the tag waits for the next push (ADR 0253).
+    // git tag; the tag waits for the next push (ADR 0253). This and Delete Tag read the first page
+    // of the branch the history shows again after their status, where it is not checked out, so
+    // the tags of its commits follow, as the status reads those of HEAD's.
     .{
         .name = .@"Op.CreateTag",
-        .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status", .@"Git.Refs" },
+        .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
         .then = .back,
         .params = t.Commit,
         .request = t.TagRequest,
@@ -179,7 +181,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git tag -d; a tag deleted waits for no push (ADR 0253).
     .{
         .name = .@"Op.DeleteTag",
-        .effects = &.{ .@"Git.TagDelete", .@"State.TagsToPush", .@"Git.Status", .@"Git.Refs" },
+        .effects = &.{ .@"Git.TagDelete", .@"State.TagsToPush", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
         .then = .back,
         .params = t.DeleteTagParams,
         .request = t.Tags,

@@ -157,14 +157,15 @@ pub fn perform(
             return .{ .authors = try authorsOf(a, world, reached) };
         },
         // One author's commits of the same, by the week of their day in their time zone, the
-        // oldest first, and those of the Fixed-Bys that name a commit of theirs: four hex digits or
-        // more that one commit's sha alone starts with, as git finds one.
+        // oldest first, a date outside the calendar's years left out, and those of the Fixed-Bys
+        // that name a commit of theirs: four hex digits or more that one commit's sha alone starts
+        // with, as git finds one.
         .@"Git.AuthorWeeks" => {
             const repo = try world.subjectRepo(subject);
             const reached = try world.reach(a, try branchTips(world, a, repo));
             var counts: std.AutoArrayHashMapUnmanaged(i64, u32) = .empty;
             for (world.made.items) |c| if (reached.has(c) and std.ascii.eqlIgnoreCase(c.author.email, request.email)) {
-                const entry = try counts.getOrPut(a, mondayOf(c.author.time, c.author.offset));
+                const entry = try counts.getOrPut(a, mondayOf(c.author.time, c.author.offset) orelse continue);
                 entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
             };
             const weeks = try a.alloc(t.WeekCount, counts.count());
@@ -783,9 +784,13 @@ fn authorsOf(a: Allocator, world: *const World, reached: repo_file.Reached) ![]c
 }
 
 /// The Monday of the week of the time `time` in the time zone `offset` minutes east of UTC, in
-/// days since 1970-01-01, which was a Thursday.
-fn mondayOf(time: i64, offset: i16) i64 {
-    const day = @divFloor(time + @as(i64, offset) * 60, std.time.s_per_day);
+/// days since 1970-01-01, which was a Thursday; null where the day in that zone is outside the
+/// calendar's years, 0001-01-01 to 9999-12-31, and where the time in it is past what an `i64`
+/// holds, as the executor leaves such a date out.
+fn mondayOf(time: i64, offset: i16) ?i64 {
+    const local = std.math.add(i64, time, @as(i64, offset) * 60) catch return null;
+    const day = @divFloor(local, std.time.s_per_day);
+    if (day < -719162 or day > 2932896) return null;
     return day - @mod(day + 3, 7);
 }
 

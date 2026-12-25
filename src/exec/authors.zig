@@ -177,8 +177,9 @@ fn byCommits(_: void, a: t.AuthorCount, b: t.AuthorCount) bool {
 
 /// Reads the output of `weeksArgs`: the raw date of a commit a line, `<seconds> <zone>`, counted
 /// by the week of the day its author wrote it on in their time zone, the oldest week first. A line
-/// that holds no raw date is skipped, and so is one whose time in its zone is past what an `i64`
-/// holds.
+/// that holds no raw date is skipped, and so is one whose day in its zone is outside the calendar's
+/// years (`first_day`, `last_day`): git takes a date as far as what an `i64` holds, and the chart
+/// draws a bar for every week between its first and its last.
 fn parseWeeks(a: Allocator, text: []const u8) Allocator.Error![]const t.WeekCount {
     var counts: std.AutoArrayHashMapUnmanaged(i64, u32) = .empty;
     var it = std.mem.tokenizeAny(u8, text, "\r\n");
@@ -196,13 +197,19 @@ fn parseWeeks(a: Allocator, text: []const u8) Allocator.Error![]const t.WeekCoun
 }
 
 /// The Monday of the week of the time `time` in the time zone `offset` minutes east of UTC, in
-/// days since 1970-01-01, which was a Thursday; null where the time in that zone is past what an
-/// `i64` holds.
+/// days since 1970-01-01, which was a Thursday; null where the day in that zone is outside the
+/// calendar's years, and where the time in it is past what an `i64` holds.
 fn mondayOf(time: i64, offset: i16) ?i64 {
     const local = std.math.add(i64, time, @as(i64, offset) * 60) catch return null;
     const day = @divFloor(local, std.time.s_per_day);
+    if (day < first_day or day > last_day) return null;
     return day - @mod(day + 3, 7);
 }
+
+/// The first day of the calendar's years, Monday, 0001-01-01, and the last, 9999-12-31, in days
+/// since 1970-01-01: the years of four digits.
+const first_day: i64 = -719162;
+const last_day: i64 = 2932896;
 
 fn byMonday(_: void, a: t.WeekCount, b: t.WeekCount) bool {
     return a.monday < b.monday;
@@ -259,8 +266,18 @@ test "a commit is of the week of its author's day, which starts on a Monday" {
     // Sunday 23:30 UTC is Monday 01:30 an hour and more east of it.
     try expectEqual(4, mondayOf(4 * std.time.s_per_day - 30 * 60, 120).?);
     try expectEqual(-10, mondayOf(-4 * std.time.s_per_day, 0).?);
+    // The first day of the calendar's years, a Monday, and the last, a Friday, at their first and
+    // last second; the second before the one and after the other.
+    const first = first_day * std.time.s_per_day;
+    const after_last = (last_day + 1) * std.time.s_per_day;
+    try expectEqual(first_day, mondayOf(first, 0).?);
+    try expectEqual(null, mondayOf(first - 1, 0));
+    try expectEqual(first_day, mondayOf(first - 1, 1).?);
+    try expectEqual(last_day - 4, mondayOf(after_last - 1, 0).?);
+    try expectEqual(null, mondayOf(after_last, 0));
+    try expectEqual(last_day - 4, mondayOf(after_last, -1).?);
     // The last second an `i64` holds, in UTC and an hour east of it; the first, an hour west.
-    try expect(mondayOf(std.math.maxInt(i64), 0) != null);
+    try expectEqual(null, mondayOf(std.math.maxInt(i64), 0));
     try expectEqual(null, mondayOf(std.math.maxInt(i64), 60));
     try expectEqual(null, mondayOf(std.math.minInt(i64), -60));
 }
@@ -280,13 +297,17 @@ test "the dates of commits are counted by week, the oldest first" {
     try expect(counted[0].monday < counted[1].monday);
 }
 
-test "a date whose time in its zone is past what a number holds is left out" {
+test "a date outside the calendar's years is left out, and the weeks are those of the rest" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    // A commit of the first passes `git fsck`, and `git log --date=raw` prints its date.
-    const text = "9223372036854775806 +0100\n-9223372036854775807 -0100\n1700000000 +0000\n";
+    // A commit of the first passes `git fsck`, and `git log --date=raw` prints its date; the next
+    // two are past what a number holds in their zones; then the first second of the year 10000 and
+    // the last of the year 0.
+    const text = "9223372036854775806 +0000\n9223372036854775806 +0100\n-9223372036854775807 -0100\n" ++
+        "253402300800 +0000\n-62135596801 +0000\n1700000000 +0000\n1701000000 +0000\n";
     const counted = try parseWeeks(arena.allocator(), text);
-    try expectEqual(1, counted.len);
-    try expectEqual(mondayOf(1700000000, 0).?, counted[0].monday);
-    try expectEqual(1, counted[0].commits);
+    // Two weeks of 2023, and none for each week between them and the far dates.
+    try expectEqual(2, counted.len);
+    try expectEqual(t.WeekCount{ .monday = mondayOf(1700000000, 0).?, .commits = 1 }, counted[0]);
+    try expectEqual(t.WeekCount{ .monday = mondayOf(1701000000, 0).?, .commits = 1 }, counted[1]);
 }

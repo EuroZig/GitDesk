@@ -1520,6 +1520,21 @@ test "one of the authors' commits counted by the week of their day, the oldest f
     try expectEqual(0, (try exec.authors.weeks(&empty, .{ .email = "ann@new.example" })).weeks.len);
 }
 
+test "an author's commit dated outside the calendar's years is of no week" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try authorsRepo(s);
+    // git takes a date as far as what a number holds, and `git fsck` passes the commit.
+    const author = "--author=Dee <dee@x.example>";
+    for ([_][]const u8{ "--date=1700000000 +0000", "--date=@9223372036854775806 +0000" }) |dated|
+        _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Far", author, dated });
+    _ = try s.git("work", &.{ "fsck", "--no-progress" });
+    var run = try s.runIn("work");
+    const dee = try exec.authors.weeks(&run, .{ .email = "dee@x.example" });
+    try expectEqual(1, dee.weeks.len);
+    try expectEqual(t.WeekCount{ .monday = 19674, .commits = 1 }, dee.weeks[0]);
+}
+
 test "the authors' fixes of issues are the commits the Fixed-By names whose author has their address" {
     const s = try Sandbox.create();
     defer s.destroy();

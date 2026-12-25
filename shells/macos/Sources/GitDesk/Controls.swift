@@ -208,16 +208,21 @@ final class FormField: NSObject, NSTextFieldDelegate {
 /// Each keystroke sends its text with `send` while the event offers `action`, and so do the clear
 /// button and Escape, which empty it: the field sends its text at once
 /// (`sendsSearchStringImmediately`), and a text the field and its action both tell of is sent
-/// once. It shows the core's text while it is not being typed into, as the core has each keystroke.
+/// once. It shows the core's text, also while it is typed into, where it is no echo of a text
+/// typed before (`takes`).
 @MainActor
 final class SearchField: NSObject, NSSearchFieldDelegate {
     let field = NSSearchField()
     private let action: gd_action_id
-    private let send: (String) -> Void
+    private let send: (String) -> UInt64?
     /// The last event: whether it offers the action.
     private var shown: Shown?
     /// The text sent last, or the core's.
     private var sent = ""
+    /// The number of the message that sent the text last; 0 before the field sent one.
+    private var sentNumber: UInt64 = 0
+    /// The core's text the field took last, and each text sent since.
+    private var known: [String] = [""]
 
     /// A field with `placeholder`, which also names it for VoiceOver.
     init<Payload: TextPayload>(core: Core, placeholder: String, identifier: String, action: gd_action_id,
@@ -234,16 +239,47 @@ final class SearchField: NSObject, NSSearchFieldDelegate {
         field.action = #selector(searched)
     }
 
-    /// Shows `value`, the core's text, unless the field is being typed into, and enables the field
-    /// while `shown` offers the action. While it is typed into, the event may be older than the last
-    /// keystroke sent, so `sent` keeps that keystroke's text.
+    /// Shows `value`, the core's text, where the field `takes` it, and enables the field while
+    /// `shown` offers the action. A text that replaces what the field is being typed into with takes
+    /// the undo of that typing with it.
     func show(_ value: String, in shown: Shown) {
         self.shown = shown
-        if field.currentEditor() == nil {
-            if field.stringValue != value { field.stringValue = value }
+        if takes(value, answering: shown.event.c.pointee.answers.number) {
+            if field.stringValue != value {
+                if let editor = field.currentEditor() as? NSTextView, let storage = editor.textStorage {
+                    editor.undoManager?.removeAllActions(withTarget: storage)
+                }
+                field.stringValue = value
+            }
             sent = value
+            known = [value]
         }
         field.enable(action, in: shown)
+    }
+
+    /// Whether the field shows `value`, the core's text in an event that answers the message
+    /// `number`. An event that answers a message before the text sent last is older than the last
+    /// keystroke: it tells of a text typed before, and the field keeps what it shows. Of a later
+    /// event, the field takes the text while it is not typed into. While it is:
+    /// - it keeps what it shows while an input method's marked text is in it, which a text set
+    ///   would end;
+    /// - a text the field shows is in step with the core;
+    /// - one it took or sent since it was last in step is of a call that still runs for a text
+    ///   typed before, as a search of the history holds the text it searched by until the commits it
+    ///   found arrive: the field keeps what it shows;
+    /// - a text that is part of what it shows, but the empty one, is the core's of the text typed
+    ///   without what is around it, as the history searches by the text without the white space
+    ///   around it: the field keeps what it shows, and shows the core's once it is left;
+    /// - any other is the core's own, as Clear Filter, a button that leaves the focus in the field,
+    ///   empties it, and Back goes to a place searched by another text: the field takes it.
+    private func takes(_ value: String, answering number: UInt64) -> Bool {
+        if number < sentNumber { return false }
+        guard let editor = field.currentEditor() as? NSTextView else { return true }
+        if editor.hasMarkedText() { return false }
+        let typed = field.stringValue
+        if value == typed { return true }
+        if known.contains(value) { return false }
+        return value.isEmpty || !typed.contains(value)
     }
 
     /// The field takes the focus, its text selected.
@@ -264,7 +300,9 @@ final class SearchField: NSObject, NSSearchFieldDelegate {
     private func sendText() {
         guard let shown, shown.can(action), field.stringValue != sent else { return }
         sent = field.stringValue
-        send(sent)
+        guard let number = send(sent) else { return }
+        sentNumber = number
+        known.append(sent)
     }
 }
 

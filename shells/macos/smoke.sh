@@ -1238,15 +1238,18 @@ state changes.includeAll off
 expect commit.submit Commit to main
 click changes.includeAll
 state changes.includeAll on
+click changes.filter
 type changes.filter NUMB
 rows changes.files 1
 is changes.filesLabel 1 of 2 changed files
 type changes.filter nothing holds this
 rows changes.files 0
 expect changes.filterHidesAll None of the 2 changed files matches the filter
+# Clear Filter, a button, leaves the focus in the field, which shows the text the core cleared.
 click changes.filter.clear
 rows changes.files 2
 is changes.filesLabel 2 changed files
+is changes.filter
 type changes.filter NUMB
 rows changes.files 1
 click changes.filter
@@ -1265,11 +1268,16 @@ snapshot $out/3-filter
 closepopover
 rows changes.files 1
 expect file:new.txt new.txt
+# The filter's options open over the field typed into, and Clear Filter among them empties it.
+click changes.filter
+type changes.filter new
+rows changes.files 1
 click changes.filterOptions
 wait changesFilter.clear
 click changesFilter.clear
 state filter:2 off
 rows changes.files 2
+is changes.filter
 closepopover
 rows changes.files 2
 snapshot $out/3-changes

@@ -292,6 +292,9 @@ keyboard.
   that grows while typing, which fit their content again once the focus leaves the table
 - [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
   key: the marked text, which the editor leaves alone until it is committed
+- [ ] An input method in a search field, the history's and the changes' filter, typing Japanese
+  fast: the marked text stays as it is composed while the list follows, and the text committed
+  stays in the field
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label
   "Comment" and its placeholder "Add a comment", and its bar of format controls each
   control by its name, whether it is on, and the pop-up of a paragraph's kind its value

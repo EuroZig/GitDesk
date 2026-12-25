@@ -476,12 +476,14 @@ extension Core {
 
     /// An action of the view shown whose payload `payload` makes, with `send`, the typed function
     /// of the action: each string the payload holds is a copy its `CText` lends, valid while the
-    /// action is sent.
-    func send<Payload>(_ send: SendWith<Payload>, _ payload: (CText) -> Payload) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
+    /// action is sent. Returns the number of the message, which the event that answers it names;
+    /// nil where none is sent, while no view is shown.
+    @discardableResult
+    func send<Payload>(_ send: SendWith<Payload>, _ payload: (CText) -> Payload) -> UInt64? {
+        guard case let (window, revision)? = shown else { return nil }
+        return CText.lend { text in
             var made = payload(text)
-            _ = send(core, window, revision, &made)
+            return send(core, window, revision, &made)
         }
     }
 
@@ -491,7 +493,8 @@ extension Core {
     }
 
     /// An action whose payload is one string, `value`: a path, the name of a branch, a sha.
-    func send<Payload: TextPayload>(_ value: String, _ send: SendWith<Payload>) {
+    @discardableResult
+    func send<Payload: TextPayload>(_ value: String, _ send: SendWith<Payload>) -> UInt64? {
         self.send(send) { text in Payload(text(value)) }
     }
 

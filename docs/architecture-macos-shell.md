@@ -559,7 +559,12 @@ Why: [ADR 0045](adr/index.md#0045).
   `OpenRows`, and its groups' headers are kept closed in another.
   The search fields of the changes, the history, the issues, the authors and the refs are each a
   `SearchField` of `Controls.swift`, which sends its text with each keystroke, its clear button
-  and Escape, each text once, and shows the model's text while it is not being typed into.
+  and Escape, each text once, and shows the model's text, also while it is typed into, as Clear
+  Filter, a button that leaves the focus in the field, empties it. It keeps what it shows of an
+  event that answers a message before its last keystroke, by the number `Core.send` returns, of
+  one whose text it sent or held since it was last in step with the core, which a search that
+  still runs holds, of one whose text is part of what it shows, as the history's search is by
+  the text without the white space around it, and while an input method's marked text is in it.
   The history finds the row of a commit by its sha, as a move by the keyboard draws its place and
   the rows it carries, through an index of the commits loaded made once for each `rowsKey`.
   The view is drawn

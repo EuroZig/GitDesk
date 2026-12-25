@@ -489,15 +489,15 @@ test "Stash All Changes and the stashes before a rewrite leave conflicted files 
     j.notify(.{ .status = j.status(.{ .operation = .merge }) });
     try expectEqualStrings("Continue or abort the merge first", try why(j, .@"changes.stashAll"));
 
-    // The conflicts a restore of the stash left: a pull that rebases is not preceded by a stash,
-    // which git refuses over them; git's refusal of the pull says why.
+    // The conflicts a restore of the stash left: a pull that rebases is withheld beside them, as
+    // git refuses it, and no stash precedes it.
     const conflicts = journey.app_js_conflicted;
     const left: Over = .{ .operation = .conflictsLeft, .conflicts = conflicts, .pullRebases = true, .behind = 1 };
     j.notify(.{ .status = j.status(left) });
     try expectEqualStrings("Resolve 1 conflicted file first", try why(j, .@"changes.stashAll"));
+    try expectEqualStrings("Resolve the conflicted files first", try why(j, .@"remote.pull"));
     j.send(.@"remote.pull", {});
-    try j.expectView(.ChangesView);
-    _ = try j.step(.@"Op.Pull", .@"Git.Pull");
+    try j.expectRejected(.not_available);
 }
 
 test "the menu of a file of a stash says why Pull is withheld while the branch is ahead" {

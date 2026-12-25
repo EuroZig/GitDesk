@@ -151,7 +151,7 @@ pub fn Of(comptime M: type) type {
         }
 
         /// Pull needs the branch published, which GitHub Desktop's `hasPublishedBranch` is only on
-        /// a branch with a commit.
+        /// a branch with a commit, and nothing that waits (`pullRefused`).
         pub fn canPull(
             view: ?View,
             remoteStatus: t.RemoteStatus,
@@ -162,6 +162,7 @@ pub fn Of(comptime M: type) type {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (remoteUnusable(t.PullWithheld, remoteStatus)) |why| return .{ .no = why };
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PullWithheld, off) };
+            if (pullRefused(operation)) return .{ .no = .waiting };
             return switch (remoteStatus) {
                 .behind, .diverged => .yes,
                 .unpublishedBranch => .{ .no = .unpublished },
@@ -169,6 +170,16 @@ pub fn Of(comptime M: type) type {
                 .ahead => .{ .no = .ahead },
                 .noRemote, .busy => unreachable,
             };
+        }
+
+        /// A pull merges or rebases what it fetched: git refuses its merge while a merge or a
+        /// cherry-pick waits and while conflicted files are left (`mergeRefused`), and its rebase,
+        /// by `pull.rebase`, is withheld beside anything that waits, as Rebase is
+        /// (`rewriteRefused`). A pull is withheld beside anything that waits, a revert and a
+        /// `git am` among them, which its merge would make a merge commit beside: the remote's
+        /// button fetches then (`Window.remoteAction`).
+        fn pullRefused(operation: ?t.Operation) bool {
+            return rewriteRefused(operation);
         }
 
         /// Push adds a remote, publishes or pushes, on a branch with a commit alone, as GitHub

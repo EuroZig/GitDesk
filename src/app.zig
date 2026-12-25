@@ -968,7 +968,8 @@ pub const Window = struct {
     /// What the remote's button does once no call of the remote runs: the way
     /// `RemoteAction.Route` takes by the status of the remote then. With a remote, on a branch
     /// without a commit it fetches, and on a detached HEAD it says it publishes, dimmed
-    /// (`canUseRemote`), as GitHub Desktop's button does.
+    /// (`canUseRemote`), as GitHub Desktop's button does; behind while anything waits, which
+    /// Pull is withheld beside (`canPull`), it fetches.
     pub fn remoteAction(app: *const Window) t.RemoteAction {
         if (app.st().remote) switch (app.st().tip) {
             .unborn => return .fetch,
@@ -979,7 +980,7 @@ pub const Window = struct {
             .noRemote => .addRemote,
             .unpublishedBranch => .publish,
             .ahead => .push,
-            .behind, .diverged => .pull,
+            .behind, .diverged => if (app.st().operation == null) .pull else .fetch,
             .upToDate, .busy => .fetch,
         };
     }
@@ -1599,7 +1600,7 @@ pub const Window = struct {
             .canContinue => texts.continueWithheld(a, in, reason, waiting, unresolved),
             .canUseRemote => texts.remoteActionWithheld(in, reason),
             .canFetch => texts.fetchWithheld(in, reason),
-            .canPull => texts.pullWithheld(in, reason),
+            .canPull => texts.pullWithheld(a, in, reason, waiting),
             .canPush => texts.pushWithheld(in, reason),
             .canPushBranch => texts.pushBranchWithheld(in, reason),
             .changesOnBranch => texts.stashWithheld(a, in, reason, waiting, conflicted),

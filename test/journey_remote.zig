@@ -140,6 +140,44 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
     try expect(j.state().repo.conflicted);
 }
 
+test "a branch that is behind pulls nothing while an operation waits, says why, and its button fetches" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    try expect(try j.can(.@"remote.pull"));
+    // git refuses a pull's merge beside a merge or a cherry-pick that waits, or conflicted files,
+    // and its rebase beside any.
+    const cases = [_]struct { t.Operation, []const u8 }{
+        .{ .merge, "Continue or abort the merge first" },
+        .{ .cherryPick, "Continue or abort the cherry-pick first" },
+        .{ .revert, "Continue or abort the revert first" },
+        .{ .am, "Continue or abort applying patches first" },
+        .{ .conflictsLeft, "Resolve the conflicted files first" },
+    };
+    for (cases) |case| {
+        const operation, const words = case;
+        errdefer std.debug.print("while {t} waits\n", .{operation});
+        const over: journey.Over = .{
+            .behind = 1,
+            .operation = operation,
+            .conflicts = if (operation == .conflictsLeft) journey.app_js_conflicted else &.{},
+        };
+        j.notify(.{ .status = j.status(over) });
+        try expectEqual(.behind, j.state().repo.remoteStatus);
+        try expectEqualStrings(words, try j.why(.@"remote.pull"));
+        // The remote's button fetches, as it says.
+        try expectEqual(.fetch, (try j.modelOf(.ChangesView)).chrome.remote.action);
+        j.send(.@"remote.primary", {});
+        try j.finishWith(.@"Op.Fetch", j.status(over));
+        j.send(.@"remote.pull", {});
+        try j.expectRejected(.not_available);
+    }
+    // Once it is over, Pull is offered again, and the button pulls.
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    try expectEqual(.pull, (try j.modelOf(.ChangesView)).chrome.remote.action);
+    try expect(try j.can(.@"remote.pull"));
+}
+
 // ---- a pull that rebases over changes stashes them first, as a rebase does ----
 // docs/adr/index.md#0210, docs/adr/index.md#0218,
 // docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md

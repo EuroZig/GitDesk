@@ -49,7 +49,8 @@ pub const ContinueWithheld = enum {
 /// Why Fetch is not offered: the condition `canFetch`.
 pub const FetchWithheld = enum { noRepository, noRemote, busy };
 
-/// Why Pull is not offered: the condition `canPull`.
+/// Why Pull is not offered: the condition `canPull`. An operation waits, or conflicted files are
+/// left, which git refuses the pull's merge or its rebase beside (`waiting`).
 pub const PullWithheld = enum {
     noRepository,
     noRemote,
@@ -57,6 +58,7 @@ pub const PullWithheld = enum {
     rebasing,
     detached,
     unborn,
+    waiting,
     unpublished,
     upToDate,
     ahead,

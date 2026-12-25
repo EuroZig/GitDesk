@@ -35,8 +35,8 @@ pub fn fetchWithheld(language: Language, reason: t.FetchWithheld) []const u8 {
     });
 }
 
-/// Why Pull is not offered.
-pub fn pullWithheld(language: Language, reason: t.PullWithheld) []const u8 {
+/// Why Pull is not offered, with the `operation` that waits.
+pub fn pullWithheld(a: Allocator, language: Language, reason: t.PullWithheld, operation: ?t.Operation) []const u8 {
     return plain(language, switch (reason) {
         .noRepository => .no_repository_open,
         .noRemote => .no_remote_to_pull,
@@ -44,6 +44,7 @@ pub fn pullWithheld(language: Language, reason: t.PullWithheld) []const u8 {
         .rebasing => .rebase_waits,
         .detached => .detached_pull,
         .unborn => .unborn_pull,
+        .waiting => return continueOrAbortFirst(a, language, operation),
         .unpublished => .unpublished_pull,
         .upToDate => .up_to_date_pull,
         .ahead => .ahead_pull,

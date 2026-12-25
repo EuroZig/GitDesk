@@ -381,17 +381,27 @@ pub fn signatureOf(r: *git.Run, sha: []const u8) !?t.Signature {
 }
 
 /// The kind of key the signature in the header of the raw commit `raw` was made with; null where
-/// its header has none.
+/// its header has none. The signature is the `gpgsig` (or `gpgsig-sha256`) field and the lines
+/// after it that start with a space; a `mergetag` field holds a merged tag with a signature of
+/// its own, which says nothing of the commit's.
 fn signedWith(raw: []const u8) ?t.SigningFormat {
     const end = std.mem.find(u8, raw, "\n\n") orelse raw.len;
-    const header = raw[0..end];
-    var lines = std.mem.splitScalar(u8, header, '\n');
+    var lines = std.mem.splitScalar(u8, raw[0..end], '\n');
+    var in_signature = false;
     var signed = false;
     while (lines.next()) |line| {
-        if (std.mem.startsWith(u8, line, "gpgsig ") or std.mem.startsWith(u8, line, "gpgsig-sha256 ")) signed = true;
+        if (std.mem.startsWith(u8, line, " ")) {
+            if (in_signature and std.mem.find(u8, line, "BEGIN SSH SIGNATURE") != null) return .ssh;
+            continue;
+        }
+        if (signed) break;
+        in_signature = std.mem.startsWith(u8, line, "gpgsig ") or std.mem.startsWith(u8, line, "gpgsig-sha256 ");
+        if (in_signature) {
+            signed = true;
+            if (std.mem.find(u8, line, "BEGIN SSH SIGNATURE") != null) return .ssh;
+        }
     }
-    if (!signed) return null;
-    return if (std.mem.find(u8, header, "BEGIN SSH SIGNATURE") != null) .ssh else .openpgp;
+    return if (signed) .openpgp else null;
 }
 
 /// What `%G?%x00%GS%x00%GK` printed of the commit `sha`, signed with a key of `format`.
@@ -486,6 +496,15 @@ test signedWith {
     try std.testing.expectEqual(.ssh, signedWith(ssh));
     const pgp = "tree abc\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nm\n";
     try std.testing.expectEqual(.openpgp, signedWith(pgp));
+    // The merge of a tag signed with SSH keeps the tag, with its signature, in a `mergetag` field.
+    const mergetag = "tree abc\nparent p1\nparent p2\nauthor a\ncommitter c\nmergetag object p2\n type commit\n" ++
+        " tag v1\n tagger t\n \n tag msg\n -----BEGIN SSH SIGNATURE-----\n U1NI\n -----END SSH SIGNATURE-----\n";
+    const pgp_merge = mergetag ++ "gpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nMerge\n";
+    try std.testing.expectEqual(.openpgp, signedWith(pgp_merge));
+    try std.testing.expectEqual(null, signedWith(mergetag ++ "\nMerge tag 'v1'\n"));
+    const ssh_merge = mergetag ++ "gpgsig -----BEGIN SSH SIGNATURE-----\n U1NI\n" ++
+        " -----END SSH SIGNATURE-----\n\nMerge\n";
+    try std.testing.expectEqual(.ssh, signedWith(ssh_merge));
 }
 
 test parseSignature {

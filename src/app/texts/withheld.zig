@@ -350,15 +350,23 @@ fn resolveFirst(a: Allocator, language: Language, conflicted: u32) []const u8 {
     return say(a, language, .resolve_first, .{ .count = count(conflicted) });
 }
 
-/// Why merging the branch compared is not offered, with the `operation` that waits.
+/// Why merging the branch compared is not offered, with the `strategy` picked and the `operation`
+/// that waits.
 pub fn mergeComparedWithheld(
     a: Allocator,
     language: Language,
     reason: t.MergeComparedWithheld,
+    strategy: t.MergeStrategy,
     operation: ?t.Operation,
 ) []const u8 {
     return switch (reason) {
         .notComparing => plain(language, .choose_compared),
+        .rebasing => plain(language, .rebase_waits),
+        .detached => if (strategy == .rebase)
+            plain(language, .detached_rebase)
+        else
+            plain(language, .detached_merge),
+        .unborn => plain(language, .no_commits_yet),
         .waiting => continueOrAbortFirst(a, language, operation),
         .nothingBehind => plain(language, .nothing_behind),
         .unrelated => plain(language, .unrelated_histories),

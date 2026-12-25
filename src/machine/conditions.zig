@@ -859,15 +859,19 @@ pub fn Of(comptime M: type) type {
         /// The comparison's button merges, squashes or rebases by the strategy picked, as Merge,
         /// Squash and Merge and Rebase do (`mergeRefused`, `rewriteRefused`). git refuses to merge
         /// a branch with no commit in common with the current one, and rebases onto it, as GitHub
-        /// Desktop's comparison offers it.
+        /// Desktop's comparison offers it. It acts on the current branch, which is one with a
+        /// commit, as Merge and Rebase do (`offBranch`): GitHub Desktop draws no button without
+        /// a current branch.
         pub fn canMergeCompared(
             isComparing: bool,
             compareBehind: bool,
             compareUnrelated: bool,
             strategy: t.MergeStrategy,
+            tip: t.Tip,
             operation: ?t.Operation,
         ) uim.Holds(t.MergeComparedWithheld) {
             if (!isComparing) return .{ .no = .notComparing };
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.MergeComparedWithheld, off) };
             const refused = if (strategy == .rebase) rewriteRefused(operation) else mergeRefused(operation);
             if (refused) return .{ .no = .waiting };
             if (!compareBehind) return .{ .no = .nothingBehind };

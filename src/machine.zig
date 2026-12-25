@@ -640,6 +640,7 @@ pub const machine: uim.Machine = .{
             .window(.@"history.compareBehind"),
             .window(.@"history.compareUnrelated"),
             .window(.@"history.mergeStrategy"),
+            .window(.@"repo.tip"),
             .window(.@"repo.operation"),
         }, .why = t.MergeComparedWithheld },
         .is(.worktreeRemovable, .projection(.worktreeRemovable)),

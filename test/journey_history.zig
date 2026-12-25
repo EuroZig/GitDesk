@@ -646,6 +646,66 @@ test "Compare to Branch shows the history alone where it offers no comparison" {
     }
 }
 
+test "the comparison's button is withheld off a branch with a commit, and offered on a branch" {
+    // A detached HEAD, a rebase that waits and a branch without a commit, compared to a branch
+    // ahead of them; then a branch, which the button merges into.
+    const Case = struct { tip: t.Tip, operation: ?t.Operation = null };
+    for ([_]Case{ .{ .tip = .detached }, .{ .tip = .detached, .operation = .rebase }, .{ .tip = .unborn }, .{
+        .tip = .branch,
+    } }) |case| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        const tip = case.tip;
+        const branch = switch (tip) {
+            .unborn => "orphan",
+            .detached => "",
+            .branch => "main",
+        };
+        const status = j.status(.{
+            .tip = tip,
+            .branch = branch,
+            .branches = &.{ "main", "feature-x" },
+            .operation = case.operation,
+        });
+        j.notify(.{ .status = status });
+        j.send(.@"area.select", .{ .area = .history });
+        j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+        _ = try j.step(.@"Op.LoadCompare", .@"Git.Compare");
+        const compared: t.Compared = .{ .ahead = listOf(j, &.{}), .behind = listOf(j, &.{ "f1", "f2" }) };
+        try j.answer(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared });
+        _ = try j.step(.@"Op.LoadCompare", .@"Git.Status");
+        try j.answer(.@"Op.LoadCompare", .{ .@"Git.Status" = status });
+        try expect((try j.topModel(.HistoryView)).compare.?.comparing);
+        switch (tip) {
+            .branch => try expect(try j.can(.@"compare.merge")),
+            .detached => if (case.operation == .rebase) {
+                try expect(!try j.can(.@"compare.merge"));
+                const why = (try j.withheld(.@"compare.merge")).?;
+                try expectEqualDeep(M.Reason{ .canMergeCompared = .rebasing }, why.reason);
+                try expectEqualStrings("Continue or abort the rebase first", why.why);
+            } else {
+                try expect(!try j.can(.@"compare.merge"));
+                const why = (try j.withheld(.@"compare.merge")).?;
+                try expectEqualDeep(M.Reason{ .canMergeCompared = .detached }, why.reason);
+                try expectEqualStrings("HEAD is detached: check out a branch to merge into", why.why);
+                // A rebase says what it would rebase.
+                j.send(.@"mergeStrategyMenu.open", {});
+                j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+                try expectEqualStrings(
+                    "HEAD is detached: check out a branch to rebase it",
+                    (try j.withheld(.@"compare.merge")).?.why,
+                );
+            },
+            .unborn => {
+                try expect(!try j.can(.@"compare.merge"));
+                const why = (try j.withheld(.@"compare.merge")).?;
+                try expectEqualDeep(M.Reason{ .canMergeCompared = .unborn }, why.reason);
+                try expectEqualStrings("The branch has no commits yet: commit to it first", why.why);
+            },
+        }
+    }
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();

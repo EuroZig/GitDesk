@@ -139,8 +139,9 @@ pub const CommitWithheld = enum {
     conflicted,
 };
 
-/// Why merging the branch compared is not offered: the condition `canMergeCompared`.
-pub const MergeComparedWithheld = enum { notComparing, waiting, nothingBehind, unrelated };
+/// Why merging the branch compared is not offered: the condition `canMergeCompared`. HEAD is off a
+/// branch with a commit (`rebasing`, `detached`, `unborn`).
+pub const MergeComparedWithheld = enum { notComparing, rebasing, detached, unborn, waiting, nothingBehind, unrelated };
 
 /// Why comparing the current branch with another is not offered: the history shows another branch,
 /// or the repository has no branch but the current one. The condition `canCompareBranch`.

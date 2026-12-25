@@ -11,6 +11,9 @@ shell only draws views and reports what the user does:
 - Windows and Linux: one shell in Zig, drawn with [dvui](https://github.com/david-vanderson/dvui)
   ([ADR 0290](docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md))
 
+![GitDesk on macOS: a change and its diff, a commit that closes an issue, the history, a file
+with its blame, and the issues as a list and as a board](docs/tour.gif)
+
 Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issuez), a Zig library,
 and their text is read and written again by [markdownz](https://github.com/EuroZig/markdownz), a
 library of Markdown in Zig, its branch `gitdesk`

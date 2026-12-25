@@ -502,8 +502,8 @@ Why: [ADR 0045](adr/index.md#0045).
   whose text is the form's `refsSearch`, `parentSearch` or `blockedBySearch`, sent as an edit at
   each keystroke and shown as a `FormField` shows its value, over a table of the model's
   `refPicker`, `parentPicker` or `blockerPicker`, None first where it says so, the matches each
-  checked where `picked`, a branch or a tag with the symbol of its `kind`, and one `missing`
-  dimmed with it as its help, and its
+  checked where `picked`, a branch or a tag with the symbol of its `kind`, its `kindLabel` as the
+  symbol's accessibility label and tooltip, and one `missing` dimmed with it as its help, and its
   `empty` in their place; ↓ and ↑ move the selection from the field, Return or a click picks, a
   pick sends `issue.parent` with the one picked or none and closes the popover, or
   `issue.ref.toggle` or `issue.blocker.toggle` with the one picked, which the core adds or takes

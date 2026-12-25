@@ -101,6 +101,7 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
                 default: nil
                 }
                 return Match(id: name, key: name, title: name, mark: mark,
+                             markLabel: optional($0.has_kindLabel, $0.kindLabel),
                              missing: optional($0.has_missing, $0.missing), picked: $0.picked != 0)
             }
             empty = optional(picker.has_empty, picker.empty)
@@ -112,7 +113,8 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     private let holds: Holds
     /// The name its views are identified by: `<name>.search`, `<name>.matches`, `<name>.empty`,
-    /// a row `<name>.match:<key>` and `<name>.match.none`, its checkmark `….checked`.
+    /// a row `<name>.match:<key>` and `<name>.match.none`, its checkmark `….checked`, its symbol,
+    /// where that says something, `….mark`.
     private let name: String
     private let search = NSSearchField()
     private let table = NSTableView()
@@ -386,6 +388,7 @@ final class MatchCell: NSTableCellView {
         mark.alphaValue = match?.mark == nil ? 0 : 1
         mark.setAccessibilityElement(match?.markLabel != nil)
         mark.setAccessibilityLabel(match?.markLabel)
+        mark.setAccessibilityIdentifier(match?.markLabel == nil ? "" : "\(id).mark")
         mark.toolTip = match?.markLabel
         shortId.show(match?.code)
         title.stringValue = match?.title ?? text(GD_TEXT_none)

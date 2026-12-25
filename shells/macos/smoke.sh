@@ -5310,7 +5310,11 @@ focused issue.refs.search
 rows issue.refs.matches 4
 wait issue.refs.match:main
 wait issue.refs.match:v1.0
+# The symbol of a row says its kind in the core's words.
+label issue.refs.match:main.mark Branch
+label issue.refs.match:v1.0.mark Tag
 wait issue.refs.match:gone-branch.checked
+gone issue.refs.match:gone-branch.mark
 help issue.refs.match:gone-branch No branch or tag of this name is in the repository
 $(light_and_dark $out/issue-refs-1-picker $out/issue-refs-1-picker-dark)
 type issue.refs.search rows

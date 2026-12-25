@@ -1036,6 +1036,10 @@ Why: [ADR 0042](adr/index.md#0042).
   its merge or rebase to its end once git begins it. Git runs in a process group of its own, on
   every platform but Windows, and a kill sends `SIGTERM` to the group: what git waits for, a hook
   or the program that serves a fetch, ends with it. A command that ended leaves its group as it is.
+- **A command ends when git exits** (`Run.execUpTo`): its pipes are read in waits of 50 ms, and
+  git's exit is asked between them without waiting for it. Once git exited, what is left in its
+  pipes is taken without waiting and the reads end, so a process a hook started in the background
+  without redirecting its output, a `watcher &` in `post-commit`, holds no command: it lives on.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
   the branch's config names, else `origin`, else the first there is (ADR 0148). A push names

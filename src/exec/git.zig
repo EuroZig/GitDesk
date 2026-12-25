@@ -746,38 +746,48 @@ pub const Run = struct {
         };
         defer killGroup(r.io, &child);
 
-        var buffer: Io.File.MultiReader.Buffer(2) = undefined;
-        var reader: Io.File.MultiReader = undefined;
-        reader.init(r.arena, r.io, buffer.toStreams(), &.{ child.stdout.?, child.stderr.? });
-        defer reader.deinit();
-        const stdout = reader.reader(0);
-        const stderr = reader.reader(1);
+        // Short waits, so that a command that is told to stop does so soon, and so that git's exit
+        // is seen while a process it left running, a hook's `watcher &`, holds its pipes open.
+        const poll: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(50), .clock = .awake } };
+        // Once git exited, what it printed is in its pipes, and is taken without waiting.
+        const drain: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(0), .clock = .awake } };
+        var exit: ?Exit = null;
+        const printed: [2][]u8 = read: {
+            var buffer: Io.File.MultiReader.Buffer(2) = undefined;
+            var reader: Io.File.MultiReader = undefined;
+            reader.init(r.arena, r.io, buffer.toStreams(), &.{ child.stdout.?, child.stderr.? });
+            // Before the pipes are closed: the reads of the batch are ended first.
+            defer reader.deinit();
+            const stdout = reader.reader(0);
+            const stderr = reader.reader(1);
 
-        // Short waits, so that a command that is told to stop does so soon.
-        const poll: Io.Timeout = if (r.stop == null and r.progress == null)
-            .none
+            var reported: usize = 0;
+            while (true) {
+                if (r.stop) |stop| if (stop.ask(stop.ctx)) return error.Canceled;
+                // Asked before the read, so that the read after git exited takes the rest it printed.
+                if (exit == null) exit = exited(&child);
+                reader.fill(256, if (exit == null) poll else drain) catch |e| switch (e) {
+                    error.EndOfStream => break,
+                    error.Timeout => if (exit == null) continue else break,
+                    else => |other| return other,
+                };
+                if (stdout.buffered().len > limit) switch (over) {
+                    .fail => return error.OutputTooLong,
+                    .cut => return .{ .stdout = (try reader.toOwnedSlice(0))[0..limit], .stderr = "", .code = 0 },
+                };
+                if (r.progress) |report| reported = tellProgress(report, stderr.buffered(), reported);
+            }
+            if (r.progress) |report| _ = tellProgress(report, stderr.buffered(), reported);
+            try reader.checkAnyError();
+            break :read .{ try reader.toOwnedSlice(0), try reader.toOwnedSlice(1) };
+        };
+        const term: std.process.Child.Term = if (builtin.os.tag != .windows and exit != null)
+            std.Io.Threaded.statusToTerm(exit.?)
         else
-            .{ .duration = .{ .raw = .fromMilliseconds(50), .clock = .awake } };
-        var reported: usize = 0;
-        while (true) {
-            if (r.stop) |stop| if (stop.ask(stop.ctx)) return error.Canceled;
-            reader.fill(256, poll) catch |e| switch (e) {
-                error.EndOfStream => break,
-                error.Timeout => continue,
-                else => |other| return other,
-            };
-            if (stdout.buffered().len > limit) switch (over) {
-                .fail => return error.OutputTooLong,
-                .cut => return .{ .stdout = (try reader.toOwnedSlice(0))[0..limit], .stderr = "", .code = 0 },
-            };
-            if (r.progress) |report| reported = tellProgress(report, stderr.buffered(), reported);
-        }
-        if (r.progress) |report| _ = tellProgress(report, stderr.buffered(), reported);
-        try reader.checkAnyError();
-        const term = try child.wait(r.io);
+            try child.wait(r.io);
         return .{
-            .stdout = try reader.toOwnedSlice(0),
-            .stderr = try reader.toOwnedSlice(1),
+            .stdout = printed[0],
+            .stderr = printed[1],
             .code = switch (term) {
                 .exited => |code| code,
                 else => 255,
@@ -785,13 +795,36 @@ pub const Run = struct {
         };
     }
 
+    /// That a child exited: on POSIX the status `waitpid` took of it.
+    const Exit = if (builtin.os.tag == .windows) void else u32;
+
+    /// Whether `child` exited, asked without waiting. On POSIX the child is waited for then, and
+    /// `child.id` is null, while its pipes are left open for the reads, which `killGroup` closes.
+    fn exited(child: *std.process.Child) ?Exit {
+        if (builtin.os.tag == .windows) {
+            const now: std.os.windows.LARGE_INTEGER = 0;
+            const waited = std.os.windows.ntdll.NtWaitForSingleObject(child.id.?, .FALSE, &now);
+            return if (waited == std.os.windows.NTSTATUS.WAIT_0) {} else null;
+        }
+        var status: c_int = 0;
+        if (std.c.waitpid(child.id.?, &status, @intCast(std.c.W.NOHANG)) != child.id.?) return null;
+        child.id = null;
+        return @bitCast(status);
+    }
+
     /// Ends `child` where it has not been waited for, and its group with it, with `SIGTERM`, as
     /// `Child.kill` ends the child alone: a hook git waits for ends with git. A child that was
-    /// waited for leaves its group as it is, so that what git started to outlive it lives on.
+    /// waited for leaves its group as it is, so that what git started to outlive it lives on, and
+    /// has the pipes `exited` left open closed.
     fn killGroup(io: Io, child: *std.process.Child) void {
-        if (builtin.os.tag != .windows) if (child.id) |pid| {
-            std.posix.kill(-pid, .TERM) catch {};
+        const pid = child.id orelse {
+            if (child.stdout) |pipe| pipe.close(io);
+            if (child.stderr) |pipe| pipe.close(io);
+            child.stdout = null;
+            child.stderr = null;
+            return;
         };
+        if (builtin.os.tag != .windows) std.posix.kill(-pid, .TERM) catch {};
         child.kill(io);
     }
 

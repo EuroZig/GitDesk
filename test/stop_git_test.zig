@@ -30,6 +30,7 @@
 //! `began` of the sandbox, and waits until the test writes the file `go`.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Io = std.Io;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
@@ -850,4 +851,49 @@ test "a git command that is told to stop is killed" {
     const took = started.durationTo(Io.Clock.awake.now(s.io));
     try expect(took.toSeconds() < 20);
     try expect(stopper.asked.load(.acquire) >= 4);
+}
+
+// ---- 7. a command whose hook leaves a process running ----
+
+/// Ends the process whose id the file `sub` holds, where it lives.
+fn endProcess(s: *Sandbox, sub: []const u8) void {
+    const text = s.read(sub) catch return;
+    const pid = std.fmt.parseInt(std.posix.pid_t, std.mem.trim(u8, text, " \n"), 10) catch return;
+    std.posix.kill(pid, .TERM) catch {};
+}
+
+test "a commit ends when git does, though its post-commit hook leaves a process that holds its output" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/b.txt", "b\n");
+    _ = try s.git("work", &.{ "add", "--", "b.txt" });
+    // A watcher started in the background, its output not redirected: it holds git's pipes open
+    // for a minute after git exited.
+    const watcher = "watcher-pid";
+    const file = try s.path(watcher);
+    try writeScript(s, "work/.git/hooks/post-commit", try s.arena().print(
+        "sleep 60 &\necho $! > '{s}.tmp'; mv '{s}.tmp' '{s}'",
+        .{ file, file, file },
+    ));
+    defer endProcess(s, watcher);
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.shared.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = repo,
+        .env = &s.harness_env,
+    };
+    const started = Io.Clock.awake.now(s.io);
+    const printed = try run.out(&.{ "commit", "-m", "Add b" });
+    const took = started.durationTo(Io.Clock.awake.now(s.io));
+    try expect(took.toSeconds() < 5);
+    // What git printed before it exited is read whole.
+    try expect(std.mem.find(u8, printed, "Add b") != null);
+    try expectEqualStrings("Add b\nAdd a\n", try s.git("work", &.{ "log", "--format=%s" }));
+    // The watcher lives on: what git started to outlive it is left as it is.
+    const pid = try std.fmt.parseInt(std.posix.pid_t, std.mem.trim(u8, try s.read(watcher), " \n"), 10);
+    try std.posix.kill(pid, @fromBackingInt(@intCast(0)));
 }

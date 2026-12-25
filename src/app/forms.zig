@@ -882,33 +882,52 @@ pub const CoAuthored = struct {
 /// co-author whole (`coAuthorOf`), taken out of it, as GitHub Desktop restores the co-authors of a
 /// commit amended or undone: a trailer is of the last paragraph, each line of which is a trailer,
 /// `Token: value`, or goes on with the one before it, after white space, as git reads them. A
-/// co-author named twice is one; the paragraph goes where none of it is left, and the description
-/// is trimmed.
+/// co-author named twice is one, and a trailer folded over lines goes whole. A line of white space
+/// alone, a `\r` ending it or not, is blank; the paragraph goes where none of it is left, the
+/// lines that stay keep their ends, and the description is trimmed.
 pub fn coAuthored(a: Allocator, description: []const u8) CoAuthored {
-    const text = std.mem.trimEnd(u8, description, " \t\r\n");
-    const start = if (std.mem.findLast(u8, text, "\n\n")) |at| at + 2 else 0;
+    const text = std.mem.trimEnd(u8, description, &std.ascii.whitespace);
+    var start: usize = 0;
+    var at: usize = 0;
+    while (std.mem.findScalarPos(u8, text, at, '\n')) |end| : (at = end + 1) {
+        if (std.mem.trim(u8, text[at..end], " \t\r").len == 0) start = end + 1;
+    }
     const paragraph = text[start..];
     if (!isTrailerBlock(paragraph)) return .{ .description = trimmed(description), .coAuthors = &.{} };
+    var lines: std.ArrayList([]const u8) = .empty;
+    var split = std.mem.splitScalar(u8, paragraph, '\n');
+    while (split.next()) |line| must(lines.append(a, line));
     var found: std.ArrayList(t.CoAuthor) = .empty;
     var kept: std.ArrayList([]const u8) = .empty;
-    var lines = std.mem.splitScalar(u8, paragraph, '\n');
-    while (lines.next()) |raw| {
-        const line = std.mem.trimEnd(u8, raw, " \t\r");
-        const who = coAuthorTrailer(line) orelse {
-            must(kept.append(a, line));
+    var i: usize = 0;
+    while (i < lines.items.len) {
+        var end = i + 1;
+        while (end < lines.items.len and lines.items[end].len != 0 and
+            (lines.items[end][0] == ' ' or lines.items[end][0] == '\t')) end += 1;
+        const trailer = lines.items[i..end];
+        i = end;
+        var value: std.ArrayList(u8) = .empty;
+        for (trailer, 0..) |line, n| {
+            if (n != 0) must(value.append(a, ' '));
+            must(value.appendSlice(a, trimmed(line)));
+        }
+        const who = coAuthorTrailer(value.items) orelse {
+            must(kept.appendSlice(a, trailer));
             continue;
         };
         if (!namesCoAuthor(found.items, who)) must(found.append(a, who));
     }
     if (found.items.len == 0) return .{ .description = trimmed(description), .coAuthors = &.{} };
     const rest = trimmed(must(std.mem.join(a, "\n", kept.items)));
-    const before = trimmed(text[0..start]);
+    const head = text[0..start];
+    const ended = std.mem.trimEnd(u8, head, &std.ascii.whitespace);
+    const before = std.mem.trimStart(u8, ended, &std.ascii.whitespace);
     const out = if (rest.len == 0)
         before
     else if (before.len == 0)
         rest
     else
-        must(a.print("{s}\n\n{s}", .{ before, rest }));
+        must(std.mem.concat(a, u8, &.{ before, head[ended.len..], rest }));
     return .{ .description = out, .coAuthors = found.items };
 }
 
@@ -1995,6 +2014,36 @@ test "the co-authors of a description's trailers are taken out of it, each once,
     // A trailer that names no one whole stays.
     const odd = "Why\n\nCo-Authored-By: Ada";
     try expectEqualStrings(odd, coAuthored(a, odd).description);
+}
+
+test "a description with CRLF line ends loses its co-authors' trailers and keeps its line ends" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const crlf = coAuthored(a, "Why\r\nand how\r\n\r\nSigned-off-by: Me <me@example.com>\r\n" ++
+        "Co-Authored-By: Ada <ada@example.com>\r\nCo-Authored-By: Bo <bo@example.com>\r\n");
+    try expectEqualStrings("Why\r\nand how\r\n\r\nSigned-off-by: Me <me@example.com>", crlf.description);
+    try std.testing.expectEqual(2, crlf.coAuthors.len);
+    try expectEqualStrings("bo@example.com", crlf.coAuthors[1].email);
+    // A line of white space alone parts the paragraphs as an empty one does.
+    try expectEqualStrings("Why", coAuthored(a, "Why\r\n \r\nCo-Authored-By: Ada <ada@example.com>").description);
+}
+
+test "a co-author's trailer folded over lines goes whole, and another's folded lines stay" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const folded = coAuthored(a, "Why\n\nCo-Authored-By: Ada Lovelace\n  <ada@example.com>\nSee-also: one\n two\n" ++
+        "Co-Authored-By: Bo <bo@example.com>");
+    try expectEqualStrings("Why\n\nSee-also: one\n two", folded.description);
+    try std.testing.expectEqual(2, folded.coAuthors.len);
+    try expectEqualStrings("Ada Lovelace", folded.coAuthors[0].name);
+    try expectEqualStrings("ada@example.com", folded.coAuthors[0].email);
+    // A folded trailer that names no one whole stays, each of its lines.
+    const odd = "Why\n\nCo-Authored-By: Ada\n Lovelace\nCo-Authored-By: Bo <bo@example.com>";
+    try expectEqualStrings("Why\n\nCo-Authored-By: Ada\n Lovelace", coAuthored(a, odd).description);
 }
 
 test "a commit template is cleaned up as git cleans up a message: its first line is the summary" {

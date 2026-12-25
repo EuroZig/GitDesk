@@ -1004,7 +1004,9 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
-  refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
+  refuses too. A text field (`FormField`) keeps what it shows while an input method's marked
+  text is in it, which a value set would end, and the edit it sends as the composition is
+  committed brings the core in step. It reads the error of a field with `gd_<Form>_error`, and shows it where there
   is one: a field that is empty and untouched is quiet, and has none (ADR 0101). Its label is
   its accessibility label too, of the control typed into or picked from, and of a group of radio
   buttons ([conventions](ux/macos-conventions.md#accessibility)). A field of a

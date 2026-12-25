@@ -346,9 +346,9 @@
 #                        the four, `@` a person's
 #   issue-redraw         an issue's page drawn anew by a comment written from outside while a field
 #                        is typed into, the comment and the description edited with their list
-#                        open, the comment with a composition, and the title edited: each field
-#                        keeps the focus, its list, which Return takes, its composition, and the
-#                        title the undo of its typing
+#                        open, the comment and the title with a composition, and the title edited:
+#                        each field keeps the focus, its list, which Return takes, its composition,
+#                        and the title the undo of its typing
 #   issue-rich-text     an issue's description read and edited as rich text, light and dark: each
 #                        block it knows drawn as it looks, HTML as its source and a table as its
 #                        cells, a link read opened, a word made bold by ⌘B and saved, its paragraph
@@ -1337,6 +1337,12 @@ state changes.includeAll mixed
 type commit.summary This summary is a good deal longer than git would like it
 expect commit.hint Summary is longer than 50 characters
 snapshot $out/4a-hint
+# An input method's composition in the summary stays marked through the edit it sends and the
+# event that answers it.
+click commit.summary
+compose commit.summary か
+idle
+composing commit.summary か
 type commit.summary Spell a number
 gone commit.hint
 type commit.description Two hundred is words now.\nIt was a number.
@@ -8356,9 +8362,9 @@ short="$(printf %.7s "$issue")"
 open_repo
 # A comment written from outside draws the page anew while a field is typed into, each by a key,
 # as a person's typing begins its editing: the comment's and the description's, edited, with their
-# list open, the comment's with an input method's composition, and the title's, edited. Each field
-# keeps the focus, its text, its list, which Return then takes, its composition, and the title the
-# undo of its typing.
+# list open, the comment's with an input method's composition, and the title's, edited and then
+# with a composition. Each field keeps the focus, its text, its list, which Return then takes, its
+# composition, also through the echo of the edit it sent, and the title the undo of its typing.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -8394,6 +8400,13 @@ focused issue.title.field
 snapshot $out/issue-redraw-2-title
 key cmd+z
 expect issue.title.field Spell every number
+compose issue.title.field か
+idle
+composing issue.title.field か
+run git -C $tmp/repo issue comment $issue -m "Written from outside while composing." > /dev/null
+expect issue.comment:3.text Written from outside while composing.
+focused issue.title.field
+composing issue.title.field か
 click issue.title.cancel
 gone issue.title.field
 click issue.description.edit
@@ -8403,7 +8416,7 @@ key l
 expect issue.description.field Words #spell
 rows completion.list 1
 run git -C $tmp/repo issue comment $issue -m "Written from outside a fourth time." > /dev/null
-expect issue.comment:3.text Written from outside a fourth time.
+expect issue.comment:4.text Written from outside a fourth time.
 rows completion.list 1
 focused issue.description.field
 snapshot $out/issue-redraw-3-description

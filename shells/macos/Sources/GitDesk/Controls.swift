@@ -180,11 +180,14 @@ final class FormField: NSObject, NSTextFieldDelegate {
         ended()
     }
 
-    /// Shows the value the core holds, if the event includes every edit sent. A value that replaces
+    /// Shows the value the core holds, if the event includes every edit sent. While an input method's
+    /// marked text is in the field, which a value set would end, the field keeps what it shows: the
+    /// edit sent as the composition is committed brings the core in step. A value that replaces
     /// what the field is being edited with takes the undo of that typing with it.
     func show(_ value: String, current: Bool) {
-        guard current, value != field.stringValue else { return }
-        if let editor = field.currentEditor() as? NSTextView, let storage = editor.textStorage {
+        let editor = field.currentEditor() as? NSTextView
+        guard current, editor?.hasMarkedText() != true, value != field.stringValue else { return }
+        if let editor, let storage = editor.textStorage {
             editor.undoManager?.removeAllActions(withTarget: storage)
         }
         field.stringValue = value

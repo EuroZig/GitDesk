@@ -295,6 +295,9 @@ keyboard.
 - [ ] An input method in a search field, the history's and the changes' filter, typing Japanese
   fast: the marked text stays as it is composed while the list follows, and the text committed
   stays in the field
+- [ ] An input method in a text field of a form, the commit's summary and an issue's title edited
+  in place, typing Japanese fast: the marked text stays as it is composed, and the text committed
+  is the one committed
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label
   "Comment" and its placeholder "Add a comment", and its bar of format controls each
   control by its name, whether it is on, and the pop-up of a paragraph's kind its value

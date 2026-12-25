@@ -17,10 +17,12 @@ quit: []const u8,
 // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 no_repository: []const u8,
 
-// The blank slate.
+// The blank slate. Its button to About opens a window, so it has a word of its own with an
+// ellipsis; `about_title` is the menu item's and that window's.
 no_repositories_title: []const u8,
 no_repositories_explanation: []const u8,
 add_local_repository_ellipsis: []const u8,
+about_ellipsis: []const u8,
 
 // A start that failed.
 start_failed_title: []const u8,
@@ -753,6 +755,7 @@ pub const en: Machine = .{
     .no_repositories_title = "No repositories",
     .no_repositories_explanation = "Add a repository from your disk to see its changes and commit them.",
     .add_local_repository_ellipsis = "Add Local Repository\u{2026}",
+    .about_ellipsis = "About GitDesk\u{2026}",
 
     .start_failed_title = "GitDesk couldn't start",
     .try_again = "Try Again",

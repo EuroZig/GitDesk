@@ -1437,6 +1437,9 @@ test "the about dialog says the core's version, and the controls that open dialo
     // It closes, and checks for no updates (docs/adr/0254-gitdesk-checks-for-no-updates.md).
     try expect(try j.can(.@"dialog.cancel"));
     try expectEqualStrings("About GitDesk", M.texts.en.about_title);
+    // The blank slate's button to the About window ends with an ellipsis.
+    try expectEqualStrings("About GitDesk\u{2026}", M.texts.en.about_ellipsis);
+    try expectEqualStrings("Über GitDesk\u{a0}…", M.texts.of(.german).about_ellipsis);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
     try expectEqualStrings("0.1.0", shipped.version);
     const about = try j.topModel(.AboutDialog);

@@ -27,6 +27,7 @@ pub fn de(comptime Machine: type) Machine {
         .no_repositories_explanation = "Füge ein Repository von deinem Mac hinzu, um seine Änderungen zu " ++
             "sehen und sie zu committen.",
         .add_local_repository_ellipsis = "Lokales Repository hinzufügen\u{a0}…",
+        .about_ellipsis = "Über GitDesk\u{a0}…",
 
         .start_failed_title = "GitDesk konnte nicht starten",
         .try_again = "Erneut versuchen",

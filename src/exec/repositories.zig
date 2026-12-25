@@ -137,7 +137,8 @@ pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
     work.run = work.run.in(top);
     var found: t.Located = .{ .top = top, .main = try mainOf(work) };
     if (prefix) |from_top| {
-        found.file = try std.mem.concat(work.arena, u8, &.{ from_top, std.fs.path.basename(asked.path) });
+        const typed = try std.mem.concat(work.arena, u8, &.{ from_top, std.fs.path.basename(asked.path) });
+        found.file = try trackedName(work, typed);
     }
     const ref = asked.ref orelse return found;
     switch (asked.look) {
@@ -154,6 +155,19 @@ pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
         },
     }
     return found;
+}
+
+/// The file `typed`, named from the top, as git's index names it: on a disk that ignores case the
+/// name typed may differ in case from the one git tracks, whose blob a blame asks for. The name
+/// typed where git tracks it as typed, tracks no file of that name in any case, or tracks several.
+fn trackedName(work: *Work, typed: []const u8) ![]const u8 {
+    // The folders of `typed` are git's already (`--show-prefix`); its last part is as typed.
+    const spec = try std.mem.concat(work.arena, u8, &.{ ":(top,literal,icase)", typed });
+    const listed = try work.run.out(&.{ "ls-files", "-z", "--full-name", "--", spec });
+    var names = std.mem.tokenizeScalar(u8, listed, 0);
+    const first = names.next() orelse return typed;
+    if (names.next() != null) return typed;
+    return first;
 }
 
 /// The folder git is to look in for `path`: the path itself where it is a folder, else the folder

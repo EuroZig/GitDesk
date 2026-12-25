@@ -200,6 +200,22 @@ test "Git.Locate finds the working tree of a folder or a file, a branch and a co
     try expectEqualStrings(repo, linked.main.?);
 }
 
+test "Git.Locate names a file typed in another case as git tracks it, on a disk that ignores case" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    try s.commitFile("work", "Docs/README.md", "read me\n", "Add the readme");
+    // Where the disk tells cases apart, the file typed is not there to be found.
+    std.Io.Dir.cwd().access(s.io, try s.path("work/docs/readme.md"), .{}) catch return error.SkipZigTest;
+
+    const typed = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/docs/readme.md"), .look = .file });
+    try expectEqualStrings("Docs/README.md", typed.file.?);
+    // A file git doesn't track keeps the name typed.
+    try s.write("work/Docs/Notes.txt", "notes\n");
+    const untracked = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/docs/notes.txt"), .look = .file });
+    try expectEqualStrings("Docs/notes.txt", untracked.file.?);
+}
+
 test "the command line tool is linked, a link of GitDesk's made again, and another's file left" {
     const s = try Sandbox.create();
     defer s.destroy();

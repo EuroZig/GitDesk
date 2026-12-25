@@ -122,12 +122,25 @@ fn open(work: *Work, access: Access) !GitProcess {
         .path = work.repository.?,
         .environ_map = work.run.env.?,
         .git = work.x.git.program,
+        .timeouts = timeoutsOf(access),
         .cancel = cancel,
         .no_terminal = access == .sync,
     }) catch |e| return failed(work, e, "", access);
     // Open checks the flag and keeps it not: each request of git after it does.
     git.cancel = cancel;
     return git;
+}
+
+/// The library's limits on git, its defaults but for a sync's fetch and push: those end by Cancel
+/// alone, as a fetch and a push of GitDesk's do, for they may wait on the person's answer or a slow
+/// remote.
+/// A limit of centuries is none, and its deadline, which the library adds to the clock's now, is
+/// far from overflowing.
+fn timeoutsOf(access: Access) GitProcess.Timeouts {
+    return switch (access) {
+        .read, .write => .{},
+        .sync => .{ .network = .fromNanoseconds(std.math.maxInt(i64)) },
+    };
 }
 
 /// The error of the work a failure of the library is: one of git, which `Work.failure` makes the
@@ -167,6 +180,23 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
         .read => r.fail("the issues of {s} can't be read: {s}", .{ work.repository.?, why }),
         .write, .sync => r.fail("{s}", .{why}),
     };
+}
+
+// A sync's fetch and push wait as long as the call goes on, and the rest keep the library's limits.
+// A sync that runs for ten minutes is not waited for here: the library stops git at the deadline of
+// the limit it is handed, which this holds.
+test "a sync's fetch and push have no limit but Cancel, and the rest the library's" {
+    const defaults: GitProcess.Timeouts = .{};
+    const century: std.Io.Duration = .fromSeconds(100 * 365 * 24 * 60 * 60);
+    const synced = timeoutsOf(.sync);
+    try std.testing.expect(synced.network.nanoseconds > century.nanoseconds);
+    // The deadline the library takes of it, the clock's now and the limit, holds in its integer.
+    const now: std.Io.Timestamp = .{ .nanoseconds = std.math.maxInt(i64) };
+    try std.testing.expect(now.addDuration(synced.network).nanoseconds > now.nanoseconds);
+    try std.testing.expectEqual(defaults.command, synced.command);
+    try std.testing.expectEqual(defaults.request, synced.request);
+    try std.testing.expectEqual(defaults.transfer, synced.transfer);
+    for ([_]Access{ .read, .write }) |access| try std.testing.expectEqual(defaults, timeoutsOf(access));
 }
 
 // The machine's check of a workflow state's name and its English words are the library's: what the

@@ -157,12 +157,16 @@ pub fn continueWaiting(work: *Work) !void {
 
 /// Commits the squash merge that waits, with git's message for it (docs/adr/index.md#0100).
 /// Without a change, the squash brought nothing: a reset of the index, which equals the last
-/// commit, ends it and removes git's message of it.
+/// commit, ends it and removes git's message of it. The message is stripped of the lines git
+/// wrote as comments into it, "Conflicts:" and the files after a conflict, whatever the person's
+/// `commit.cleanup` says, as GitHub Desktop's merge commit is (docs/decisions.md): the lines of the
+/// commits squashed are indented in it, so none of theirs that starts with `#` is lost
+/// (`test/exec_test.zig`, "a squash merge makes one commit of the changes of a branch").
 pub fn commitSquash(r: *git.Run) git.Error!void {
     if (try nothingToCommit(r)) {
         _ = try r.out(&.{ "reset", "--quiet" });
     } else {
-        _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
+        _ = try r.out(&.{ "commit", "--quiet", "--no-edit", "--cleanup=strip" });
     }
 }
 

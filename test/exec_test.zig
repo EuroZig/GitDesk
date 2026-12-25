@@ -3274,7 +3274,7 @@ test "a squash merge makes one commit of the changes of a branch, none when they
 
     // A squash that conflicts waits for its commit as a merge, and is given up.
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
-    try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
+    try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic\n\n# A line of the branch's");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
     const before = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
@@ -3292,13 +3292,22 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
     try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
-    // Again, resolved: it still waits, and continued, it is one commit with git's message.
+    // Again, resolved: it still waits, and continued, it is one commit with git's message, without
+    // the lines git wrote as comments into it, whatever the person's `commit.cleanup` says. The
+    // lines of the branch's messages that start with `#` are indented in it, and kept.
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .incoming });
     const resolved = try s.status(repo);
     try expectEqual(.merge, resolved.operation.?);
     try expectEqual(0, resolved.conflicts.len);
+    try expect(std.mem.indexOf(u8, try s.read("work/.git/MERGE_MSG"), "# Conflicts:") != null);
+    _ = try s.git("work", &.{ "config", "commit.cleanup", "verbatim" });
     try s.call(.@"Git.Continue", repo, {});
+    _ = try s.git("work", &.{ "config", "--unset", "commit.cleanup" });
+    const squash_message = try s.git("work", &.{ "log", "-1", "--format=%B" });
+    try expect(!std.mem.startsWith(u8, squash_message, "#"));
+    try expect(std.mem.indexOf(u8, squash_message, "\n#") == null);
+    try expect(std.mem.indexOf(u8, squash_message, "\n    # A line of the branch's\n") != null);
     const continued = try s.status(repo);
     try expectEqual(null, continued.operation);
     try expectEqual(0, continued.changes.len);

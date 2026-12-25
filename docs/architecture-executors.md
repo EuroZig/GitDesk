@@ -501,6 +501,10 @@ Why: [ADR 0042](adr/index.md#0042).
     ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)). A repository whose own config
     sets `filter.lfs.process`, as `git lfs install --local --skip-smudge` writes it, runs without
     them (`Environments.of`), so that its filters are git's, as git ranks the handed ones above it.
+    Its own config is what `git config -z --show-scope --get-all` names `local`, `.git/config`
+    and the files it includes, or `worktree`, the worktree's config, its last value not empty
+    (`Environments.readsOwn`); the settings' `GIT_SSH_COMMAND` stays out of the commands of a
+    repository whose own config sets `core.sshCommand` the same way.
   - read around, by the arguments of the commands: colour (`color.ui`, `color.diff` and the
     others), by `--no-color` on `log`, `diff` and `show`, where the formats for programs carry
     none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,

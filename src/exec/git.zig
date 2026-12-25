@@ -380,7 +380,9 @@ pub const Environments = struct {
     }
 
     /// Whether the repository at `path` sets `key` in a config of its own, as git, run with `env`,
-    /// reads it; not where git can't be run, or `path` is no repository yet.
+    /// reads it: the last value of the scope `local` (`.git/config` and the files it includes) or
+    /// `worktree` is not empty, which git 2.26 and later name. Not where git can't be run, or
+    /// `path` is no repository yet.
     fn readsOwn(
         e: *Environments,
         io: Io,
@@ -390,12 +392,25 @@ pub const Environments = struct {
     ) (Allocator.Error || Io.Cancelable)!bool {
         var arena: std.heap.ArenaAllocator = .init(e.gpa);
         defer arena.deinit();
+        // `-z` ends the scope and the value each with a NUL, so that a newline in a value stays.
         const read = try runProgram(arena.allocator(), io, .{
-            .argv = &.{ e.git.program, "config", "--local", "--get", key },
+            .argv = &.{ e.git.program, "config", "-z", "--show-scope", "--get-all", key },
             .cwd = path,
             .env = env,
         }) orelse return false;
-        return std.mem.trim(u8, read.succeeded() orelse return false, "\r\n").len != 0;
+        return ownValue(read.succeeded() orelse return false);
+    }
+
+    /// Whether the last value of the scope `local` or `worktree` that `config -z --show-scope
+    /// --get-all` printed, as `listed`, is not empty.
+    fn ownValue(listed: []const u8) bool {
+        var own = false;
+        var fields = std.mem.splitScalar(u8, listed, 0);
+        while (fields.next()) |scope| {
+            const value = fields.next() orelse break;
+            if (std.mem.eql(u8, scope, "local") or std.mem.eql(u8, scope, "worktree")) own = value.len != 0;
+        }
+        return own;
     }
 };
 
@@ -590,6 +605,15 @@ test "a repository keeps the environment of git in it, built once" {
     try std.testing.expectEqualStrings("0", own.get("GIT_TERMINAL_PROMPT").?);
     try std.testing.expectEqual(own, try environments.of(io, "/r/one"));
     try std.testing.expectEqualStrings("/s", (try environments.of(io, "/s/two")).get("GIT_CEILING_DIRECTORIES").?);
+}
+
+test "a key is the repository's own where its last value of the local or the worktree's config is set" {
+    const ownValue = Environments.ownValue;
+    try std.testing.expect(!ownValue(""));
+    try std.testing.expect(!ownValue("global\x00ssh -v\x00command\x00ssh\x00"));
+    try std.testing.expect(ownValue("global\x00a\x00local\x00a\tb\nc\x00command\x00d\x00"));
+    try std.testing.expect(ownValue("worktree\x00wt\x00"));
+    try std.testing.expect(!ownValue("local\x00a\x00worktree\x00\x00"));
 }
 
 pub const Output = struct {

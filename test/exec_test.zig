@@ -6304,6 +6304,31 @@ test "git connects over SSH with the command, the program and the variant of ssh
     try expectEqualStrings(both, try s.read("ssh.log"));
 }
 
+test "a core.sshCommand of git's global config alone leaves the settings' GIT_SSH_COMMAND" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{});
+    // Two ssh that note which ran and run the command for the remote here, as the host would.
+    const log = try s.path("ssh.log");
+    for ([_][]const u8{ "settings", "global" }) |name| {
+        try s.writeScript(try s.arena().print("bin/{s}-ssh", .{name}), try s.arena().print(
+            \\echo {s} >> '{s}'
+            \\eval "command=\${{$#}}"
+            \\exec sh -c "$command"
+        , .{ name, log }));
+    }
+    const far = try s.arena().print("far:{s}", .{try s.path("origin.git")});
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", far });
+    const global = try s.arena().print("'{s}'", .{try s.path("bin/global-ssh")});
+    _ = try s.git("", &.{ "config", "--global", "core.sshCommand", global });
+    s.git_environment.sshCommand = try s.arena().print("'{s}'", .{try s.path("bin/settings-ssh")});
+    s.git_environment.sshVariant = "simple";
+    try s.restart();
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try expectEqualStrings("settings\n", try s.read("ssh.log"));
+}
+
 test "the key picked in the repository settings connects over the settings' GIT_SSH_COMMAND" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();
@@ -11231,6 +11256,24 @@ test "a clone whose step of Git LFS fails is there, and its end names the step a
 }
 
 test "a repository whose own config sets Git LFS's filter runs it, and not the filters git is handed" {
+    try expectOwnLfsFilterRuns(.local);
+}
+
+test "a repository whose own config includes Git LFS's filter from a file runs it" {
+    try expectOwnLfsFilterRuns(.included);
+}
+
+test "a worktree whose config sets Git LFS's filter runs it" {
+    try expectOwnLfsFilterRuns(.worktree);
+}
+
+/// Where a repository's own config sets Git LFS's filters: `.git/config`, a file it includes, or
+/// the worktree's config.
+const OwnConfig = enum { local, included, worktree };
+
+/// A repository whose config of its own, `where`, sets Git LFS's filters to leave its files as
+/// pointers checks a file out with them, and not with the filters git is handed.
+fn expectOwnLfsFilterRuns(where: OwnConfig) !void {
     const s = try Sandbox.create();
     defer s.destroy();
     const real = try s.executors.shared.git.searched(s.io, s.arena(), "git-lfs") orelse {
@@ -11247,10 +11290,28 @@ test "a repository whose own config sets Git LFS's filter runs it, and not the f
     const repo = try s.init("work");
     // Git LFS set up in the repository alone, to leave its files as pointers, as
     // `git lfs install --local --skip-smudge` writes it.
-    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.process", "git-lfs filter-process --skip" });
-    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.smudge", "git-lfs smudge --skip -- %f" });
-    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.clean", "git-lfs clean -- %f" });
-    _ = try s.git("work", &.{ "config", "--local", "filter.lfs.required", "true" });
+    const filters = [_][2][]const u8{
+        .{ "filter.lfs.process", "git-lfs filter-process --skip" },
+        .{ "filter.lfs.smudge", "git-lfs smudge --skip -- %f" },
+        .{ "filter.lfs.clean", "git-lfs clean -- %f" },
+        .{ "filter.lfs.required", "true" },
+    };
+    switch (where) {
+        .local => for (filters) |f| {
+            _ = try s.git("work", &.{ "config", "--local", f[0], f[1] });
+        },
+        .included => {
+            const lfs = try s.path("lfs.config");
+            for (filters) |f| _ = try s.git("", &.{ "config", "--file", lfs, f[0], f[1] });
+            _ = try s.git("work", &.{ "config", "--local", "include.path", lfs });
+            // `--local` alone reads none of it.
+            try s.gitFails("work", &.{ "config", "--local", "--get", "filter.lfs.process" });
+        },
+        .worktree => {
+            _ = try s.git("work", &.{ "config", "--local", "extensions.worktreeConfig", "true" });
+            for (filters) |f| _ = try s.git("work", &.{ "config", "--worktree", f[0], f[1] });
+        },
+    }
     try s.write("work/.gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n");
     try s.write("work/big.bin", "one\x00two\n");
     _ = try s.git("work", &.{ "add", "--", ".gitattributes", "big.bin" });

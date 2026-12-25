@@ -1530,14 +1530,14 @@ pub const Window = struct {
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks
     /// it (no remote's branch holds it where the branch has no upstream), it has no tag, which
-    /// would keep it, and neither an amend nor a rebase waits. The first commit of a branch is
-    /// undone with nothing waiting at all, as its branch goes
-    /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
+    /// would keep it, no amend waits and no operation waits: `git reset --soft` refuses beside a
+    /// merge, and beside a cherry-pick or a revert it removes `CHERRY_PICK_HEAD` or `REVERT_HEAD`,
+    /// which drops the operation without an abort. The first commit of a branch is undone so too,
+    /// its branch deleted (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
     pub fn canUndoCommit(app: *const Window) bool {
         const s = app.st();
         if (s.tip != .branch) return false;
-        if (app.amending() or s.operation == .rebase) return false;
-        if (s.totalCommits == 1 and s.operation != null) return false;
+        if (app.amending() or s.operation != null) return false;
         const head = s.commits[0];
         if (head.tags.len != 0) return false;
         return if (app.isPublished(s.branch)) s.ahead != 0 else !head.pushed;

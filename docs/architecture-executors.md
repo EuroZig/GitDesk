@@ -477,6 +477,14 @@ Why: [ADR 0042](adr/index.md#0042).
   has no `--include-root-refs`, so `git symbolic-ref --quiet HEAD`, run beside the listing, names
   the ref HEAD is on, whose row says what HEAD points at, nothing where the branch has no commit;
   a detached HEAD is its commit, `git log -1`.
+- **git's locale** is `LC_CTYPE=C.UTF-8` with `LC_MESSAGES=C` and `LANGUAGE=C`, and no `LANG` or
+  `LC_ALL`, as git's environment takes none of the person's (`Git.fixed`): a search whatever the
+  case of its letters (`--regexp-ignore-case` of the history, of the commits of an issue and of
+  an author) folds the letters of UTF-8, "Ä" to "ä" as "A" to "a", while git's messages, which
+  the causes of failures carry, stay untranslated, and the collation and the time are those of
+  no locale. The dates are read as numbers (`--date=raw`, `%ct`), and refs are sorted by their
+  bytes. Hooks and ssh started by git get the same, and ssh hands `LC_*` on to a server that takes
+  them, where `C.UTF-8` is a locale of glibc and musl as well.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

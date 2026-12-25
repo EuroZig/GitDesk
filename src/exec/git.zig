@@ -52,8 +52,13 @@ pub const Git = struct {
     const fixed_variables = [_][2][]const u8{
         // Never ask for a password or a passphrase on a terminal nobody sees.
         .{ "GIT_TERMINAL_PROMPT", "0" },
-        // Messages and dates as git writes them without a locale.
-        .{ "LC_ALL", "C" },
+        // Letters of UTF-8, so that a search whatever the case of its letters folds "Ä" to "ä"
+        // as it folds "A" to "a"; `C.UTF-8` is a locale of macOS, of glibc and of musl. git's
+        // messages untranslated, as the parsers read them: no `LANG` or `LC_ALL` is set, so every
+        // other category, the collation and the time among them, is that of no locale; and
+        // `LANGUAGE`, which GNU gettext reads before `LC_MESSAGES` that is no C locale.
+        .{ "LC_CTYPE", "C.UTF-8" },
+        .{ "LC_MESSAGES", "C" },
         .{ "LANGUAGE", "C" },
         // No pager and no editor: a command that wants one fails instead of waiting.
         .{ "GIT_PAGER", "cat" },

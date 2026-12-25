@@ -1204,6 +1204,22 @@ test "a search of the history finds the commit a sha starts with, then those who
     try expect(!marked.commits[0].pushed and marked.commits[1].pushed);
 }
 
+test "a search of the history finds a commit whatever the case of a letter beyond ASCII" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "Ärger mit Umlauten");
+    const anger = try s.revParse("work", "HEAD");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the login" });
+    const head = try s.revParse("work", "HEAD");
+
+    for ([_][]const u8{ "ärger", "ÄRGER", "UMLAUTEN" }) |text| {
+        const found = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = text });
+        try expectEqual(1, found.total);
+        try expectEqualStrings(anger, found.commits[0].sha);
+    }
+}
+
 test "a file's history lists the commits that changed it, its renames followed, with its path in each" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -6177,7 +6193,8 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "SSH_ASKPASS", "false" },
         .{ "SSH_ASKPASS_REQUIRE", "force" },
         .{ "GIT_TERMINAL_PROMPT", "0" },
-        .{ "LC_ALL", "C" },
+        .{ "LC_CTYPE", "C.UTF-8" },
+        .{ "LC_MESSAGES", "C" },
         .{ "LANGUAGE", "C" },
         .{ "GIT_PAGER", "cat" },
         .{ "GIT_EDITOR", "true" },

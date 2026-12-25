@@ -123,8 +123,9 @@ pub fn diff(work: *Work, request: t.DiffToolRequest) !void {
             break :shas &.{ try changes.beforeOldest(r, commits.shas), commits.shas[0], "--", path };
         },
     };
-    // `git diff --quiet` says that the file differs with exit code 1.
-    const quiet = try std.mem.concat(a, []const u8, &.{ &.{ literal, "diff", "--quiet" }, compared });
+    // `git diff --quiet` says that the file differs with exit code 1: the file itself, which the
+    // tool is handed, and not the text a textconv driver of the person's makes of it.
+    const quiet = try std.mem.concat(a, []const u8, &.{ &.{ literal, "diff", "--quiet", "--no-textconv" }, compared });
     const output = try r.exec(quiet);
     switch (output.code) {
         1 => {},

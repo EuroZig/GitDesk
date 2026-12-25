@@ -60,9 +60,10 @@ pub fn blame(work: *Work, request: t.FileAt) !t.Blame {
     const none: t.Blame = .{ .rev = request.rev, .path = request.path };
     if (try blobOf(r, request) == null) return none;
     // By its sha, which is never read as an option: `git blame` reads what follows
-    // `--end-of-options` wrongly where `--` follows it.
+    // `--end-of-options` wrongly where `--` follows it. The file's own lines, which `content`
+    // reads, and not those a textconv driver of the person's makes of it.
     const commit = try r.commitOf(request.rev) orelse return none;
-    const said = try r.out(&.{ "blame", "--porcelain", commit, "--", request.path });
+    const said = try r.out(&.{ "blame", "--porcelain", "--no-textconv", commit, "--", request.path });
     const read = try parseBlame(r.arena, said);
     return .{ .rev = request.rev, .path = request.path, .commits = read.commits, .lines = read.lines };
 }

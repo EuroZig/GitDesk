@@ -503,6 +503,37 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, nowhere));
 }
 
+test "a file with a textconv driver shows its own lines in a commit, as a new file and in its blame" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // A driver that makes every letter a capital and says each line twice, as a person's config
+    // and attributes name it.
+    _ = try s.git("work", &.{ "config", "diff.twice.textconv", "awk '{ print toupper($0); print toupper($0) }' <" });
+    try s.commitFile("work", ".gitattributes", "*.txt diff=twice\n", "Attributes");
+    try s.commitFile("work", "a.txt", "one\ntwo\n", "Add a");
+    const head = try s.revParse("work", "HEAD");
+    try s.write("work/new.txt", "new\n");
+
+    const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
+    try expectEqual(2, commit.hunks[0].lines.len);
+    try expectEqualStrings("one", commit.hunks[0].lines[0].text);
+    try expectEqualStrings("two", commit.hunks[0].lines[1].text);
+    const new = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }));
+    try expectEqual(1, new.hunks[0].lines.len);
+    try expectEqualStrings("new", new.hunks[0].lines[0].text);
+
+    // git's own blame names a commit for each line the driver makes, GitDesk's one for each line
+    // of the file, as its content reads them.
+    const said = try s.git("work", &.{ "blame", "--porcelain", head, "--", "a.txt" });
+    try expectEqual(2, std.mem.count(u8, said, "\tONE\n"));
+    const content = try s.call(.@"Git.FileContent", repo, .{ .rev = head, .path = "a.txt" });
+    try expectEqual(2, content.lines.len);
+    try expectEqualStrings("one", content.lines[0].text);
+    const blamed = try s.call(.@"Git.Blame", repo, .{ .rev = head, .path = "a.txt" });
+    try expectEqual(content.lines.len, blamed.lines.len);
+}
+
 /// The lines 1 to `count`, each its number, with those of `changed` as words, and a line break
 /// after the last where `ends_line`.
 fn numbered(s: *Sandbox, count: u32, changed: []const u32, ends_line: bool) ![]const u8 {

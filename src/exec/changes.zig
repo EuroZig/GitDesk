@@ -42,7 +42,8 @@ const PatchOptions = struct {
 
 /// Adds the command `command` for a patch as `options` say, then `what` to compare, and returns
 /// the place of its lines of context among `args`. Every patch is asked for without a diff program
-/// of the user's and without colours.
+/// of the user's, without the text a textconv driver of theirs makes of a file, whose lines are
+/// not the file's, and without colours.
 fn patch(
     a: std.mem.Allocator,
     args: *std.ArrayList([]const u8),
@@ -52,7 +53,7 @@ fn patch(
 ) !usize {
     try args.appendSlice(a, command);
     // The blobs of its `index` line whole, which the colours read (`diff_syntax.zig`).
-    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color", "--full-index" });
+    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-textconv", "--no-color", "--full-index" });
     // A change of white space alone is no change (docs/decisions.md, "Hide Whitespace").
     if (options.hide_whitespace) try args.append(a, "-w");
     try args.append(a, options.lines);

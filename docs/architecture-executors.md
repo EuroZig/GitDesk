@@ -505,7 +505,10 @@ Why: [ADR 0042](adr/index.md#0042).
     others), by `--no-color` on `log`, `diff` and `show`, where the formats for programs carry
     none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,
     `diff.dstPrefix`, `core.quotePath`), which the parser doesn't read, where every list of paths
-    is `-z`; `diff.external`, by `--no-ext-diff` on every patch; `diff.renames`, by
+    is `-z`; `diff.external`, by `--no-ext-diff` on every patch; a `diff.<driver>.textconv`
+    that a line of `.gitattributes` names, by `--no-textconv` on every patch, on `git blame` and
+    on the `git diff --quiet` before a diff tool, so the lines shown are the file's own, as
+    `git cat-file` reads them, and those picked of a patch lines it holds; `diff.renames`, by
     `--no-renames` on every list of files, where a patch of one path has no other path to pair
     it with as a rename; `diff.context`, by `-U`;
     `diff.relative`, as every command runs at the top of its working tree; `status.*`, by

@@ -8,6 +8,7 @@
 //! flag of a line of context is not read. Nothing here does IO.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -97,6 +98,7 @@ const Key = struct {
 
     const Context = struct {
         pub fn hash(_: Context, key: Key) u64 {
+            countLooked();
             var hasher: std.hash.Wyhash = .init(key.nth);
             hasher.update(std.mem.asBytes(&key.kind));
             hasher.update(key.text);
@@ -104,6 +106,7 @@ const Key = struct {
         }
 
         pub fn eql(_: Context, x: Key, y: Key) bool {
+            countLooked();
             return x.kind == y.kind and x.nth == y.nth and std.mem.eql(u8, x.text, y.text);
         }
     };
@@ -112,6 +115,13 @@ const Key = struct {
         return std.HashMapUnmanaged(Key, V, Context, std.hash_map.default_max_load_percentage);
     }
 };
+
+/// The keys hashed and compared, which a journey holds to a bound; nothing outside the tests.
+pub var looked: if (builtin.is_test) usize else void = if (builtin.is_test) 0 else {};
+
+fn countLooked() void {
+    if (builtin.is_test) looked += 1;
+}
 
 /// The key of each line of `lines`, in their order.
 fn keysOf(a: Allocator, lines: []const t.DiffLine) []Key {

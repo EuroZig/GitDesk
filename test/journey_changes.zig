@@ -8,6 +8,8 @@ const Journey = journey.Journey;
 const t = journey.t;
 const M = journey.M;
 const linesOf = journey.linesOf;
+/// The picks of the lines of a diff, whose keys a journey counts.
+const lines_picked = @import("gitdesk_app").lines;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -2881,16 +2883,16 @@ test "a diff of ten thousand changed lines read again keeps its picks at once" {
     var again = hunk;
     again.lines = moved;
     again.newLines = n + 1;
-    const io = std.testing.io;
-    const start: std.Io.Timestamp = .now(io, .awake);
+    lines_picked.looked = 0;
     j.send(.@"app.activated", {});
     try refreshWith(j, j.status(.{}), .{ .path = "app.js", .hunks = &.{again} });
-    const took = start.durationTo(.now(io, .awake));
     const rows = try rowsShown(j);
     try expectEqual(.all, rows[1].inclusion.?); // "+new" is new, and included
     try expectEqual(.none, rows[3].inclusion.?); // "+line 000001" stays out
-    // Matched line by line against the lines before, it took seconds, which a person notices.
-    try expect(took.nanoseconds < std.time.ns_per_s);
+    // Matched line by line against the lines before, each line looked at every line before it,
+    // which took seconds a person notices; matched by their keys, each of the lines before and
+    // after is looked at a few times.
+    try expect(lines_picked.looked <= 16 * (2 * n + 1));
 }
 
 test "no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden" {

@@ -209,10 +209,7 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .home,
         // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why; the
         // questions close, the one that overwrites the stash too (ADR 0247).
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .replace(.@"StashRefused.Route") },
-            .{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") },
-        },
+        .errors = errors.form_after_stash,
         .params = t.StashForParams,
         .request = t.Branch,
         .subject = true,

@@ -1537,8 +1537,9 @@ pub const machine: uim.Machine = .{
             .{ .when = .restoreConflicted, .do = .to(.ChangesView) },
             .{ .when = .askedToStash, .do = .replace(.ConflictsDialog) },
         }, .otherwise = .to(.ConflictsDialog) },
-        // A rebase whose base is not valid any more, once the top view closed: the question to
-        // stash under the one that overwrites closes too, and the rebase dialog shows why (ADR 0247).
+        // A rewrite whose form is not valid any more, a rebase's base or a message emptied, once
+        // the top view closed: the question to stash under the one that overwrites closes too, and
+        // the dialog of the form shows why (ADR 0247).
         .{ .name = .@"StashRefused.Route", .cases = &.{
             .{ .when = .askedToStash, .do = .back },
         }, .otherwise = .stay },

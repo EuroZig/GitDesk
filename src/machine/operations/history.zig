@@ -77,12 +77,13 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.CommitsBefore,
         .subject = true,
     },
-    // Interactive rebase to squash commits, with the message of the squash dialog.
+    // Interactive rebase to squash commits, with the message of the squash dialog; one emptied
+    // under the warning of a force push closes it, and the dialog shows why.
     .{
         .name = .@"Op.SquashCommits",
         .effects = head_moves.effects(&.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
-        .errors = errors.conflict_opens_dialog,
+        .errors = errors.form_confirmed,
         .params = t.CommitsDrop,
         .request = t.SquashRequest,
         .subject = true,
@@ -102,7 +103,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.StashAndSquash",
         .effects = head_moves.stashed(.@"Git.Squash"),
         .then = .to(.HistoryView),
-        .errors = errors.conflict_after_stash,
+        .errors = errors.form_after_stash,
         .params = t.CommitsDrop,
         .request = t.SquashRequest,
         .subject = true,
@@ -111,11 +112,13 @@ pub const operations: []const uim.def.Operation = &.{
     // commit's by an interactive rebase that rewords it, as a reorder writes again the commits
     // after it. A hook that refuses the message leaves the rebase waiting, as it does a squash's.
     // The commit comes from the dialog, through the warning of a force push and the question to
-    // stash, which hold it as they hold a drag's commits.
+    // stash, which hold it as they hold a drag's commits. A message emptied under the warning
+    // closes it, and the dialog shows why, as a rebase's base does.
     .{
         .name = .@"Op.EditCommitMessage",
         .effects = head_moves.effects(&.{ .@"Git.Reword", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
+        .errors = &.{.{ .name = .@"Form.Invalid", .do = .back }},
         .params = t.MaybeSha,
         .request = t.MessageEdit,
         .subject = true,
@@ -126,7 +129,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.StashAndEditMessage",
         .effects = head_moves.stashed(.@"Git.Reword"),
         .then = .to(.HistoryView),
-        .errors = errors.conflict_after_stash,
+        .errors = errors.form_after_stash,
         .params = t.MaybeSha,
         .request = t.MessageEdit,
         .subject = true,

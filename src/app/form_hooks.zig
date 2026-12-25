@@ -140,7 +140,7 @@ pub fn submits(comptime op: M.Operation, submitted: ?M.Form) ?M.Form {
         .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
         .@"Op.Rebase", .@"Op.StashAndRebase" => .RebaseDialog,
         // A squash confirmed in a dialog, with the message its dialog holds.
-        .@"Op.StashAndSquash" => .SquashDialog,
+        .@"Op.SquashCommits", .@"Op.StashAndSquash" => .SquashDialog,
         // An edit of a message confirmed in a dialog, with the message its dialog holds.
         .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => .EditCommitMessageDialog,
         else => null,

@@ -41,3 +41,16 @@ pub const push_rejected: []const uim.def.ErrorRoute = &.{
 pub const conflict_after_stash: []const uim.def.ErrorRoute = &.{
     .{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") },
 };
+
+/// A call of a form confirmed in a dialog over it: a form the core refuses closes the dialog, and
+/// the form under it shows why on its field; a conflict shows in its dialog.
+pub const form_confirmed: []const uim.def.ErrorRoute = &[_]uim.def.ErrorRoute{
+    .{ .name = .@"Form.Invalid", .do = .back },
+} ++ conflict_opens_dialog;
+
+/// A call of a form confirmed in the question to stash, and in the one that overwrites the
+/// branch's stash over it: a form the core refuses closes the questions, and the form under them
+/// shows why on its field (`StashRefused.Route`); a conflict shows as `conflict_after_stash` says.
+pub const form_after_stash: []const uim.def.ErrorRoute = &[_]uim.def.ErrorRoute{
+    .{ .name = .@"Form.Invalid", .do = .replace(.@"StashRefused.Route") },
+} ++ conflict_after_stash;

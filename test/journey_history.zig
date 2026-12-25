@@ -2164,6 +2164,83 @@ test "an older commit's message edited over changes whose restore conflicts show
     try expect((try j.topModel(.ChangesView)).banner != null);
 }
 
+/// Submits the question on top over a message emptied under it: the call fails with `Form.Invalid`
+/// before any step, the questions close, and the dialog `form` under them shows why on its summary,
+/// with no error dialog.
+fn expectMessageRefused(j: *Journey, comptime form: M.Form, under: []const M.View) !void {
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectSteps(&.{});
+    try j.expectStack(under);
+    try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
+    const refused = try j.form(form);
+    try expect(refused.errors.summary != null);
+    try expect(!refused.valid());
+}
+
+test "a message emptied under the question to stash or the warning of a force push shows its field's error" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    // Edit Commit Message of a1, older than HEAD: the question to stash waits over the dialog.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog, .StashBeforeRebaseDialog });
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "" } });
+    try expectMessageRefused(j, .EditCommitMessageDialog, &.{ .HistoryView, .EditCommitMessageDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // With the question that overwrites the branch's stash over it, both questions close.
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{
+        .HistoryView,
+        .EditCommitMessageDialog,
+        .StashBeforeRebaseDialog,
+        .ConfirmOverwriteStashDialog,
+    });
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = " " } });
+    try expectMessageRefused(j, .EditCommitMessageDialog, &.{ .HistoryView, .EditCommitMessageDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // A squash's message, under the question to stash.
+    j.notify(.{ .status = j.status(.{}) });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    j.edit(.{ .SquashDialog = .{ .summary = "One commit" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .StashBeforeRebaseDialog });
+    j.edit(.{ .SquashDialog = .{ .summary = "" } });
+    try expectMessageRefused(j, .SquashDialog, &.{ .HistoryView, .SquashDialog });
+}
+
+test "a message emptied under the warning of a force push closes it, and its dialog shows why" {
+    // `four`: the upstream holds b2 and a1.
+    const j = try inFourWith(.{});
+    defer j.destroy();
+    // Edit Commit Message of b2, which the upstream holds.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "Better" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog, .ConfirmRebaseForcePushDialog });
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "" } });
+    try expectMessageRefused(j, .EditCommitMessageDialog, &.{ .HistoryView, .EditCommitMessageDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // A squash of d4 into b2.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .ConfirmRebaseForcePushDialog });
+    j.edit(.{ .SquashDialog = .{ .summary = "" } });
+    try expectMessageRefused(j, .SquashDialog, &.{ .HistoryView, .SquashDialog });
+}
+
 test "while the last commit is amended, no fixup or squash of a commit is made" {
     const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
     const j = try Journey.start(.{});

@@ -768,10 +768,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     // ---- commits dropped on a branch: the history's drag cherry-picks them onto it ----
 
     /// The branch of the row `item` that commits dragged from the history drop on, where the view
-    /// offers the drag and the model says the row takes commits. A drop on the branch the history
-    /// lists is the core's to leave.
+    /// offers the drag and the model says the row takes commits. The drag comes from a table of
+    /// this window, which is the history's, as the history alone writes commits: another window's
+    /// are of another repository. A drop on the branch the history lists is the core's to leave.
     private func dropBranch(_ info: any NSDraggingInfo, on item: Any?, child index: Int) -> String? {
         guard index == NSOutlineViewDropOnItemIndex, shown?.can(GD_ACTION_commit_drag) == true,
+              let source = info.draggingSource as? NSTableView, source.window === outline.window,
               info.draggingPasteboard.canReadItem(withDataConformingToTypes: [HistoryScreen.commitType.rawValue]),
               let picked = entry(of: item), picked.takesCommits
         else { return nil }

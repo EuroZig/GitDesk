@@ -206,7 +206,8 @@
 //                        beside it, and drops it on the row of the outline that holds <target>,
 //                        or on the row of <target> in a table, this one or another, through the
 //                        data sources as a drag of a hand goes; it fails where the outline or the
-//                        table refuses the drop
+//                        table refuses the drop. <id> is looked for in the windows behind too,
+//                        where the window in front shows none, as a drag from another window
 //   nodrop <id> <target>  until the outline or the table refuses that drop, which is not made
 //   drop <id> <row>      drags the row of a table that holds the view <id> and drops it in the gap
 //                        above the row <row> of that table, or under its last row where <row> is
@@ -919,7 +920,9 @@ final class UIScript {
         return menu().flatMap(inMenu) ?? NSApp.mainMenu.flatMap(inMenu)
     }
 
-    private func find(_ id: String) -> NSView? {
+    /// The view with the identifier `id` in the window in front and what is over it, and where
+    /// `behind`, in the windows behind it after those.
+    private func find(_ id: String, behind: Bool = false) -> NSView? {
         // The deepest view with the identifier: a toolbar item's viewer takes that of its view.
         func search(_ view: NSView) -> NSView? {
             for child in view.subviews { if let found = search(child) { return found } }
@@ -933,6 +936,11 @@ final class UIScript {
         // A sheet and a popover are in front of their window; the toolbar is in the window's frame.
         for window in NSApp.windows.reversed() where window.isVisible && inFront(window) {
             if let frame = frameView(of: window), let found = search(frame) { return found }
+        }
+        if behind {
+            for window in NSApp.windows.reversed() where window.isVisible && !inFront(window) {
+                if let frame = frameView(of: window), let found = search(frame) { return found }
+            }
         }
         return nil
     }
@@ -2284,7 +2292,8 @@ final class UIScript {
         switch command[0] {
         case "drop", "nodrop":
             if let row = Int(rest) { return gapDrop(command, argument, row) }
-            guard let view = find(argument), let onto = find(rest) else {
+            // The row dragged may be of a window behind, as the drag of a hand from one window to another.
+            guard let view = find(argument, behind: true), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")
             }
             guard let table = enclosing(view), let target = enclosing(onto) else {

@@ -431,7 +431,7 @@
 #                        commands, chosen in the pop-up and a changed file opened in it
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
-#                        which git refuses
+#                        which git refuses; a commit dragged to another window's sidebar refused
 #   remotes              a remote added by the button of the sidebar's group, fetched, renamed and
 #                        its URL edited from its menu, fetched again by Repository › Fetch All
 #                        Remotes, and origin removed, naming the branches that track it
@@ -10500,7 +10500,8 @@ open_repo
 # fetched, its history, its menu, and its commit dropped on a local branch, which picks it there;
 # then checkouts by a double click, of a branch a local one tracks and of one none does, which
 # makes one, and by the menu; and a local branch of the remote's name that tracks nothing, which
-# git refuses to make again. The changes wait in a stash, as the part starts from no changes. Each
+# git refuses to make again; last, a commit dragged onto the sidebar of a second window, of another
+# repository, which refuses it. The changes wait in a stash, as the part starts from no changes. Each
 # row of a remote's branch is scrolled to by its name (`reveal`) before it is checked or clicked,
 # as the rows above it may put it under the sidebar's edge, where the list makes no view of it.
 git stash push -q -u -m smoke-remote-branches
@@ -10512,6 +10513,15 @@ git -C "$tmp/other" add remote-topic.txt
 git -C "$tmp/other" commit -qm "Add topic"
 git -C "$tmp/other" push -q origin HEAD:refs/heads/topic/x HEAD~1:refs/heads/lonely
 topic="$(git -C "$tmp/other" rev-parse HEAD)"
+git init -q "$tmp/second"
+echo first > "$tmp/second/first.txt"
+git -C "$tmp/second" add first.txt
+git -C "$tmp/second" commit -qm "Add first"
+git -C "$tmp/second" branch -q side
+echo second > "$tmp/second/second.txt"
+git -C "$tmp/second" add second.txt
+git -C "$tmp/second" commit -qm "Add second"
+second="$(git -C "$tmp/second" rev-parse HEAD)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 0
 reveal sidebar.remoteBranches
@@ -10592,6 +10602,20 @@ snapshot $out/26d-remote-branch-refused
 click dialog.submit
 gone dialog.title
 reveal sidebar.refs/heads/main.current
+# A commit dragged from this window's history onto a branch of another window's sidebar, of
+# another repository, is refused there; that window's own commit is picked onto it.
+reveal sidebar.refs/remotes/origin/topic/x
+click sidebar.refs/remotes/origin/topic/x
+expect commit:$topic Add topic
+$(add_in_new_window "$tmp/second")
+expect toolbar.repository second
+key cmd+2
+wait history.commits
+expect commit:$second Add second
+reveal sidebar.refs/heads/side
+nodrop commit:$topic sidebar.refs/heads/side
+drop commit:$second sidebar.refs/heads/side
+holds test "\$(git -C $tmp/second log -1 --format=%s side)" = "Add second"
 quit
 SCRIPT
 session

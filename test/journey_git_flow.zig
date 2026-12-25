@@ -323,6 +323,19 @@ test "a Finish stopped by a conflict shows the conflicts, and a branch's menu fi
     try expectEqualStrings("develop", again.base);
 }
 
+test "Start Feature is withheld while a merge waits, which git refuses the switch to the new branch beside" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A merge waits for its commit, its conflicts resolved.
+    j.notify(.{ .status = j.status(.{ .branches = branches, .gitFlow = flow, .operation = .merge }) });
+    try expect(!try j.can(.@"gitflow.start.open"));
+    // Once nothing waits, a feature starts again.
+    j.notify(.{ .status = j.status(.{ .branches = branches, .gitFlow = flow }) });
+    try expect(try j.can(.@"gitflow.start.open"));
+    j.send(.@"gitflow.start.open", .{ .kind = .feature });
+    try j.expectStack(&.{ .ChangesView, .GitFlowStartDialog });
+}
+
 test "Finish of the branch checked out refuses a branch checked out elsewhere meanwhile, and says why" {
     const j = try Journey.start(.{});
     defer j.destroy();

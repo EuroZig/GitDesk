@@ -732,9 +732,10 @@ pub fn Of(comptime M: type) type {
 
         /// A Start of git-flow makes a branch at its base, the production or the development branch
         /// the setup names, not at HEAD, so it starts on a branch without a commit too; as New
-        /// Branch… does, not while a rebase waits.
+        /// Branch… does, not while anything waits, which git refuses the checkout of the new
+        /// branch beside (`switchRefused`).
         pub fn canStartGitFlowBranch(setUp: bool, operation: ?t.Operation, open: bool) bool {
-            return open and setUp and operation != .rebase;
+            return open and setUp and !switchRefused(operation);
         }
 
         /// A Finish of git-flow merges as a merge does: not while anything waits.

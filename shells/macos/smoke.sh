@@ -1203,7 +1203,7 @@ wait blank.addLocal
 expect blank.create New Repository
 expect blank.clone Clone Repository
 wait blank.settings
-wait blank.about
+expect blank.about About GitDesk…
 wait blank.quit
 snapshot $out/1a-blank
 # With no repository, Branch › Update from Default Branch shows, disabled.

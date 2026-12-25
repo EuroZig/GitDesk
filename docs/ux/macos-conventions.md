@@ -2731,7 +2731,7 @@ GitDesk: the window of no repository shows the blank slate (`NoRepositoriesScree
 `Screens.swift`), centred: a large symbol, the title and what it explains, in secondary text
 wrapped at 400 points; under them New Repository…, Clone Repository… and Add Local
 Repository…, large, in a row, the last prominent; the button of the list of repositories kept,
-while it is offered; and under it Settings…, About GitDesk and Quit, small. The row is as wide
+while it is offered; and under it Settings…, About GitDesk… and Quit, small. The row is as wide
 as its buttons' titles, whole in every language, as the window's least width, 800 points,
 holds it; the explanation keeps its own width. The blank slate shows no notice
 ([Notices](#notices)).

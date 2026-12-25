@@ -155,7 +155,7 @@ final class NoRepositoriesScreen: Screen {
                                     stands: GD_ACTION_app_settings_open) {
             core.send(gd_send_app_settings_open)
         }
-        let about = ActionButton(text(GD_TEXT_about_title), identifier: "blank.about",
+        let about = ActionButton(text(GD_TEXT_about_ellipsis), identifier: "blank.about",
                                  stands: GD_ACTION_app_about_open) {
             core.send(gd_send_app_about_open)
         }

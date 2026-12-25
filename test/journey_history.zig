@@ -628,14 +628,13 @@ test "Compare to Branch shows the history alone where it offers no comparison" {
         const why = (try j.withheld(.@"compareList.toggle")).?.reason;
         try expectEqualDeep(M.Reason{ .canCompareBranch = .noOtherBranch }, why);
     }
-    // A branch without a commit and a detached HEAD, beside another branch: the list opens.
-    for ([_]t.Tip{ .unborn, .detached }) |tip| {
+    // A branch without a commit, beside another branch: the list opens.
+    {
         const j = try Journey.start(.{});
         defer j.destroy();
-        const branch = if (tip == .unborn) "orphan" else "";
         j.notify(.{ .status = j.status(.{
-            .tip = tip,
-            .branch = branch,
+            .tip = .unborn,
+            .branch = "orphan",
             .branches = &.{ "main", "feature-x" },
             .commits = &.{},
             .totalCommits = 0,
@@ -644,6 +643,39 @@ test "Compare to Branch shows the history alone where it offers no comparison" {
         try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
         try expectEqual(2, (try j.modelOf(.CompareListFoldout)).branches.len);
     }
+}
+
+test "Compare to Branch is withheld on a detached HEAD, and the history's own list still compares" {
+    // A detached HEAD, and a rebase that waits, which leaves HEAD detached: GitHub Desktop's menu
+    // turns Compare to Branch off there, and its history's filter of branches stays.
+    const Case = struct { operation: ?t.Operation, reason: t.CompareToBranchWithheld, why: []const u8 };
+    for ([_]Case{
+        .{ .operation = null, .reason = .detached, .why = "HEAD is detached: check out a branch to compare it" },
+        .{ .operation = .rebase, .reason = .rebasing, .why = "Continue or abort the rebase first" },
+    }) |case| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(.{
+            .tip = .detached,
+            .branch = "",
+            .branches = &.{ "main", "feature-x" },
+            .operation = case.operation,
+        }) });
+        const withheld = (try j.withheld(.@"branch.compare")).?;
+        try expectEqualDeep(M.Reason{ .canCompareToBranch = case.reason }, withheld.reason);
+        try expectEqualStrings(case.why, withheld.why);
+        j.send(.@"area.select", .{ .area = .history });
+        j.send(.@"compareList.toggle", {});
+        try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
+        try expectEqual(2, (try j.modelOf(.CompareListFoldout)).branches.len);
+    }
+    // Back on a branch it is offered again.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "", .branches = &.{ "main", "feature-x" } }) });
+    try expect(!try j.can(.@"branch.compare"));
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    try j.expectOffered(.@"branch.compare");
 }
 
 test "the comparison's button is withheld off a branch with a commit, and offered on a branch" {

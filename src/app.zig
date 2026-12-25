@@ -1624,6 +1624,7 @@ pub const Window = struct {
             .canCommit => texts.commitWithheld(a, in, reason, unresolved),
             .canMergeCompared => texts.mergeComparedWithheld(a, in, reason, app.merge_strategy, waiting),
             .canCompareBranch => texts.compareWithheld(in, reason),
+            .canCompareToBranch => texts.compareToBranchWithheld(in, reason),
             .hasPath => texts.oneFileWithheld(in, reason),
             .fileForDiffTool => texts.diffToolWithheld(in, reason),
             .hasFiles => texts.filesWithheld(in, reason),

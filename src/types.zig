@@ -602,6 +602,7 @@ pub const MergeWithheld = state.MergeWithheld;
 pub const CommitWithheld = state.CommitWithheld;
 pub const MergeComparedWithheld = state.MergeComparedWithheld;
 pub const CompareWithheld = state.CompareWithheld;
+pub const CompareToBranchWithheld = state.CompareToBranchWithheld;
 pub const OneCommitWithheld = state.OneCommitWithheld;
 pub const OneFileWithheld = state.OneFileWithheld;
 pub const DiffToolWithheld = state.DiffToolWithheld;

@@ -147,6 +147,10 @@ pub const MergeComparedWithheld = enum { notComparing, rebasing, detached, unbor
 /// or the repository has no branch but the current one. The condition `canCompareBranch`.
 pub const CompareWithheld = enum { showsOther, noOtherBranch };
 
+/// Why Branch › Compare to Branch is not offered: the condition `canCompareToBranch`. HEAD is
+/// detached, by itself or by a rebase that waits (`rebasing`, `detached`).
+pub const CompareToBranchWithheld = enum { noRepository, rebasing, detached };
+
 // The reasons of the items of the menu Commit, which act on the commits the history has selected
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): commits are moved by the keyboard
 // (`moving`), the history shows a branch not checked out (`otherBranch`), a comparison is shown

@@ -75,6 +75,7 @@ pub fn de(comptime Area: type) Area {
         .nothing_behind = "Der aktuelle Branch hat jeden Commit des verglichenen Branches",
         .shows_other = "Checke den gezeigten Branch aus, um ihn mit einem anderen zu vergleichen",
         .no_other_branch = "Das Repository hat keinen anderen Branch zum Vergleichen",
+        .detached_compare = "HEAD ist losgelöst: Checke einen Branch aus, um ihn zu vergleichen",
 
         .finish_moving = "Schließe zuerst das Verschieben der Commits ab",
         .other_branch_commits = "Checke den gezeigten Branch aus, um seine Commits zu ändern",

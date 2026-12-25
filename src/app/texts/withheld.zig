@@ -381,6 +381,15 @@ pub fn compareWithheld(language: Language, reason: t.CompareWithheld) []const u8
     });
 }
 
+/// Why Branch › Compare to Branch is not offered.
+pub fn compareToBranchWithheld(language: Language, reason: t.CompareToBranchWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .noRepository => .no_repository_open,
+        .rebasing => .rebase_waits,
+        .detached => .detached_compare,
+    });
+}
+
 /// Why an item of one file is not offered: no file is selected, or several are.
 pub fn oneFileWithheld(language: Language, reason: t.OneFileWithheld) []const u8 {
     return plain(language, switch (reason) {

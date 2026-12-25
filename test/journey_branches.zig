@@ -427,6 +427,31 @@ test "a checkout, a new branch, a reset and the deletion of the current branch w
     try j.expectOffered(.@"branch.delete.open");
 }
 
+test "a switch with conflicted files left makes no stash: it waits until they are resolved" {
+    // git refuses a stash of conflicted files and a switch beside them, so each checkout is
+    // withheld while they are left, with uncommitted changes and Settings › Prompts on stash, and
+    // nothing is stashed (docs/decisions.md).
+    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-x" };
+    j.notify(.{ .status = j.status(.{
+        .branches = branches,
+        .operation = .conflictsLeft,
+        .conflicts = journey.app_js_conflicted,
+    }) });
+    const resolve = "Resolve the conflicted files first";
+    try expectEqual(.waiting, (try j.withheld(.@"branch.checkout")).?.reason.canCheckOut);
+    try expectEqualStrings(resolve, try j.why(.@"branch.checkout"));
+    try expectEqual(.waiting, (try j.withheld(.@"remoteBranch.checkout")).?.reason.canCheckOut);
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    try expectEqual(.waiting, (try j.withheld(.@"branch.checkoutSelected")).?.reason.canCheckOutSelected);
+    try expectEqualStrings(resolve, try j.why(.@"branch.checkoutSelected"));
+    j.send(.dismiss, {});
+    // Sent all the same, the checkout is refused, and nothing runs.
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    try j.expectRejected(.not_available);
+}
+
 test "a switch that brings changes and whose restore conflicts shows the changes on the branch switched to" {
     const j = try Journey.start(.{});
     defer j.destroy();

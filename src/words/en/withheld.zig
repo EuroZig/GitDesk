@@ -95,6 +95,7 @@ choose_compared: []const u8,
 nothing_behind: []const u8,
 shows_other: []const u8,
 no_other_branch: []const u8,
+detached_compare: []const u8,
 
 /// The items of the menu Commit, for a reason of any of the conditions of the commits selected,
 /// whose cases share their names (`t.ReorderWithheld` and the others).
@@ -201,6 +202,7 @@ pub const en: @This() = .{
     .nothing_behind = "The current branch has every commit of the branch compared",
     .shows_other = "Check out the branch shown to compare it with another",
     .no_other_branch = "The repository has no other branch to compare with",
+    .detached_compare = "HEAD is detached: check out a branch to compare it",
 
     .finish_moving = "Finish moving the commits first",
     .other_branch_commits = "Check out the branch shown to change its commits",

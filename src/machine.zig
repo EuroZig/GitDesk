@@ -400,6 +400,13 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .window(.@"history.showsOther"), .window(.@"history.hasOtherBranch") },
             .why = t.CompareWithheld,
         },
+        // Branch › Compare to Branch: HEAD is not detached (docs/decisions.md).
+        .{ .name = .canCompareToBranch, .reads = &.{
+            .view,
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.CompareToBranchWithheld },
         // The history is on top and offers the comparison: Compare to Branch opens its list.
         .{
             .name = .historyComparable,
@@ -1108,7 +1115,7 @@ pub const machine: uim.Machine = .{
         // Branch › Compare to Branch: the comparison is of the history of the branch checked out,
         // which it shows (ADR 0222), and over that history it opens the list of the branches to
         // compare with, as GitHub Desktop's `showHistory(false, true)` does (docs/decisions.md).
-        .{ .name = .@"branch.compare", .do = .to(.@"CompareToBranch.Route"), .when = .repositoryOpen },
+        .{ .name = .@"branch.compare", .do = .to(.@"CompareToBranch.Route"), .when = .canCompareToBranch },
         // A row of the sidebar's branches: a click shows its history, and touches nothing of the
         // working tree; a double click checks it out, and a right click opens its menu. The row's
         // menu and Branch › Check Out check out the branch of the menu, else the one the history

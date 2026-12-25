@@ -96,6 +96,7 @@ pub const commitWithheld = withheld.commitWithheld;
 pub const continueWithheld = withheld.continueWithheld;
 pub const mergeComparedWithheld = withheld.mergeComparedWithheld;
 pub const compareWithheld = withheld.compareWithheld;
+pub const compareToBranchWithheld = withheld.compareToBranchWithheld;
 pub const selectedCommitsWithheld = withheld.selectedCommitsWithheld;
 pub const entryWithheld = withheld.entryWithheld;
 pub const widened = withheld.widened;

@@ -440,6 +440,24 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// Branch › Compare to Branch compares the current branch: it is withheld on a detached
+        /// HEAD, and during a rebase, which leaves HEAD detached, as GitHub Desktop's menu turns
+        /// `compare-to-branch` off on a detached HEAD; a branch without a commit is compared.
+        pub fn canCompareToBranch(
+            view: ?View,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.CompareToBranchWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            const off = offBranch(tip, operation) orelse return .yes;
+            return switch (off) {
+                .unborn => .yes,
+                .rebasing => .{ .no = .rebasing },
+                .detached => .{ .no = .detached },
+            };
+        }
+
         pub fn historyComparable(view: ?View, showsOther: bool, hasOtherBranch: bool) bool {
             return view == .HistoryView and canCompareBranch(showsOther, hasOtherBranch).holds();
         }

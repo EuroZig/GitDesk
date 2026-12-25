@@ -25,6 +25,7 @@ const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
 const area_files = @import("files.zig");
 const links = @import("links.zig");
+const dialogs = @import("dialogs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -55,10 +56,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.Pull",
         .@"Op.StashAndPull",
         .@"Op.Push",
-        .@"Op.ForcePush",
         .@"Op.PublishBranch",
         => .{
             .branch = dupe(a, app.st().branch),
+        },
+        // A force push confirmed with the box "Do not show this message again" ticked turns its
+        // prompt off: the call runs beside the person, who may open another confirmation, whose
+        // box opens clear, while it waits for its turn.
+        .@"Op.ForcePush" => .{
+            .branch = dupe(a, app.st().branch),
+            .promptOff = if (app.dont_show_again) dialogs.promptOf(call.stack[call.stack.len - 1]) else null,
         },
 
         // The branch of the menu, else the current one, to the remote and the branch on it the

@@ -234,11 +234,19 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
 fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     // A call made from a confirmation whose box "Do not show this message again" is ticked turns
     // its prompt off first
-    // (docs/adr/index.md#0119). The box is of a window's dialog, and a window's stack holds its
-    // main view at least.
-    if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again) {
-        call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
-    };
+    // (docs/adr/index.md#0119). A call that runs beside the person holds the box in its request,
+    // as it was confirmed: another confirmation, whose box opens clear, may open while it waits
+    // for its turn. A blocking call's window waits with the confirmation shown, so the box is as
+    // it was confirmed. The box is of a window's dialog, and a window's stack holds its main view
+    // at least.
+    if (comptime @hasField(M.Next(op), "State.PromptOff")) {
+        if (comptime M.OpRequestOf(op) == t.ForcePushRequest) {
+            call.kept.prompt_off = call.request.promptOff;
+        } else {
+            Always.at(.blocking_call_keeps_its_confirmation, call.mode == .blocking);
+            if (app.dont_show_again) call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
+        }
+    }
     // Back and Forward move the window along its trail once the call has read the place it goes to,
     // before its view opens (src/app/trail.zig).
     defer if (comptime Window.goesAlong(op)) if (Window.trailWay(call.action)) |way| app.goAlong(way);

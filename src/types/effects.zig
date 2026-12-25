@@ -656,6 +656,15 @@ pub const UndoCommitRequest = struct {
     first: ?[]const u8 = null,
 };
 
+/// What Op.ForcePush pushes, and the prompt it turns off first: the one of the confirmation it was
+/// made from, whose box "Do not show this message again" was ticked. The call runs beside the
+/// person, who may open another confirmation while it waits for its turn, so its request holds
+/// the box as it was confirmed.
+pub const ForcePushRequest = struct {
+    branch: []const u8,
+    promptOff: ?settings.Prompt = null,
+};
+
 /// How a push goes beside pushing the branch and the tags of its commits. A branch with no
 /// upstream on its remote is published, and tracks it from then on, of either kind.
 pub const PushKind = enum {

@@ -2257,6 +2257,39 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     _ = try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex");
 }
 
+test "a confirmed call that waits turns its prompt off though another confirmation opened meanwhile" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
+    j.send(.@"remote.forcePush", {});
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    // A fetch in the background starts while the confirmation is shown, and holds the turn of the
+    // repository.
+    try j.startTask(.AutoFetch);
+    const fetch = try j.idOf(.@"Op.Fetch");
+    j.send(.@"dialog.submit", {});
+    // The force push waits for the fetch, beside the user, who opens another confirmation, one an
+    // action opens without starting a call, and cancels it.
+    const push = try j.idOf(.@"Op.ForcePush");
+    try expectEqual(.waiting, j.rt.turnOf(push).?);
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.remove.open", .{ .remote = "origin" });
+    try j.expectView(.ConfirmRemoveRemoteDialog);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    // The fetch ends: the force push starts, and turns off the prompt it was confirmed with ticked.
+    j.resolve(fetch, .{ .result = .{ .@"Git.Fetch" = .{} } });
+    j.resolve(fetch, .{ .result = .{ .@"Git.SyncIssues" = .{} } });
+    j.resolve(fetch, .{ .result = .{ .@"Git.Status" = j.status(.{ .ahead = 1, .behind = 1 }) } });
+    j.resolve(fetch, .{ .result = .{ .@"Git.Issues" = .{} } });
+    try expectEqual(.begun, j.rt.turnOf(push).?);
+    try expectEqual(.forcePushing, (try j.step(.@"Op.ForcePush", .@"State.PromptOff")).prompt);
+    try j.answer(.@"Op.ForcePush", .{ .@"State.PromptOff" = {} });
+    try expect(!j.state().settings.prompts.forcePushing);
+    try expect(j.state().settings.prompts.discardingChanges);
+}
+
 test "the box of a confirmation is kept apart from the operation that is not made from it" {
     const j = try Journey.start(.{});
     defer j.destroy();

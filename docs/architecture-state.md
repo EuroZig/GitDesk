@@ -256,7 +256,9 @@ The library's rule, applied to GitDesk:
     A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,
     and a confirmation's box "Do not show this message again" turns its prompt off
-    ([ADR 0119](adr/index.md#0119)). A field a step changed, in whichever window its call ran,
+    ([ADR 0119](adr/index.md#0119)), as the box was when it was confirmed: a force push, which
+    runs beside the person, holds it in its request (`t.ForcePushRequest`), and a blocking call's
+    window waits with the confirmation shown. A field a step changed, in whichever window its call ran,
     the settings' window shows at once, and the fields it left keep what was typed in them
     (`App.shareSettings`). What a field applied waits to be saved in `Shared.pending`,
     apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane

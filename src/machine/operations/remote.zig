@@ -187,11 +187,13 @@ fn push(comptime name: uim.def.Name) uim.def.Operation {
     };
 }
 
-/// `op`, which first turns off the prompt that asked for it where its dialog says so.
+/// `op`, which first turns off the prompt that asked for it where its dialog says so. Its request
+/// holds that prompt, as the call runs beside the person (`t.ForcePushRequest`).
 fn promptOff(comptime op: uim.def.Operation) uim.def.Operation {
     comptime {
         var out = op;
         out.effects = &[_]uim.def.Name{.@"State.PromptOff"} ++ op.effects;
+        out.request = t.ForcePushRequest;
         const done = out;
         return done;
     }

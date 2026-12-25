@@ -399,6 +399,7 @@ pub const FileLines = effects.FileLines;
 pub const UndoCommitRequest = effects.UndoCommitRequest;
 pub const PushKind = effects.PushKind;
 pub const PushRequest = effects.PushRequest;
+pub const ForcePushRequest = effects.ForcePushRequest;
 pub const PushTarget = effects.PushTarget;
 pub const PushBranchRequest = effects.PushBranchRequest;
 pub const FetchRequest = effects.FetchRequest;

@@ -56,8 +56,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   the macOS shell against its conventions, `friction` for where the library got in the way.
   An issue that waits for a choice of the user has `needs-decision`, until the choice is made.
 - **A todo is in a milestone, and the open milestones are done in this order:** Findings of
-  the third code review, Linux, Terminal, Windows. A milestone's name holds no number: a new one is put in its place in this
-  line. A gap has none.
+  the fourth code review, Linux, Terminal, Windows. A milestone's name holds no number: a new
+  one is put in its place in this line. A gap has none.
 - **A todo is one step, or the parent of steps.** A step is what one sub-agent builds in some
   150 calls: it has the label of one area, it waits for no decision, and its description
   names its files and ends "Done when …". What is larger is created as a parent with its

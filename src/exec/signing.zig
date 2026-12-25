@@ -45,13 +45,16 @@ fn gpgProgram(work: *Work) !?[]const u8 {
     return work.onSearchPath(named);
 }
 
-/// The keys of `listed`, as `gpg --list-secret-keys --with-colons` prints them, that can sign: a
-/// secret key that is not revoked, expired or disabled, whose capabilities name signing, by its
-/// fingerprint and its first user id.
+/// The keys of `listed`, as `gpg --list-secret-keys --with-colons` prints them, that can sign, by
+/// the primary key's fingerprint and its first user id: a key that is not revoked, expired or
+/// disabled, and whose primary key or one of its subkeys signs, is usable and has its secret here.
+/// A primary key that only certifies and is kept elsewhere is a stub, and its subkey signs.
 fn gpgKeys(a: std.mem.Allocator, listed: []const u8) ![]const t.SigningKey {
     var found: std.ArrayList(t.SigningKey) = .empty;
-    // The key of the `sec` line read last: whether it signs, its fingerprint and its user id. The
-    // `fpr` after a subkey's line is the subkey's.
+    // The key of the `sec` line read last: whether the key as a whole is usable for signing,
+    // whether one of its lines signs, its fingerprint and its user id. The `fpr` after a subkey's
+    // line is the subkey's.
+    var usable = false;
     var signs = false;
     var in_subkey = false;
     var fingerprint: ?[]const u8 = null;
@@ -62,21 +65,24 @@ fn gpgKeys(a: std.mem.Allocator, listed: []const u8) ![]const t.SigningKey {
         const fields = try fieldsOf(a, std.mem.trimEnd(u8, line orelse "", "\r"));
         const kind = fields[0];
         if (line == null or std.mem.eql(u8, kind, "sec")) {
-            if (signs) if (fingerprint) |fpr| if (fpr.len >= 16) try found.append(a, .{
+            if (usable and signs) if (fingerprint) |fpr| if (fpr.len >= 16) try found.append(a, .{
                 .key = .{ .format = .openpgp, .id = fpr },
                 .name = user orelse fpr,
                 .detail = fpr[fpr.len - 16 ..],
             });
             if (line == null) break;
-            const validity = fields[1];
-            const usable = validity.len == 0 or std.mem.findAny(u8, validity, "rednio") == null;
-            // A stub, `#`, has no secret key here.
-            signs = usable and std.mem.findScalar(u8, fields[11], 'S') != null and !std.mem.eql(u8, fields[14], "#");
+            // The uppercase letters of the primary's capabilities are those of the whole key, and
+            // `D` marks it disabled. A subkey of a primary revoked or expired signs nothing.
+            usable = gpgValid(fields[1]) and std.mem.findScalar(u8, fields[11], 'S') != null and
+                std.mem.findScalar(u8, fields[11], 'D') == null;
+            signs = gpgLineSigns(fields);
             in_subkey = false;
             fingerprint = null;
             user = null;
         } else if (std.mem.eql(u8, kind, "ssb") or std.mem.eql(u8, kind, "sub")) {
             in_subkey = true;
+            // A `sub` is a subkey whose secret is not here.
+            if (std.mem.eql(u8, kind, "ssb") and gpgLineSigns(fields)) signs = true;
         } else if (std.mem.eql(u8, kind, "fpr")) {
             if (!in_subkey and fingerprint == null) fingerprint = fields[9];
         } else if (std.mem.eql(u8, kind, "uid")) {
@@ -84,6 +90,20 @@ fn gpgKeys(a: std.mem.Allocator, listed: []const u8) ![]const t.SigningKey {
         }
     }
     return found.items;
+}
+
+/// Whether the key of a `sec` or `ssb` line of GPG's colons signs itself: its own capabilities,
+/// lowercase, name signing, it is not revoked, expired, disabled or invalid, and it is no stub,
+/// `#`, which has no secret key here.
+fn gpgLineSigns(fields: []const []const u8) bool {
+    return gpgValid(fields[1]) and std.mem.findScalar(u8, fields[11], 's') != null and
+        !std.mem.eql(u8, fields[14], "#");
+}
+
+/// Whether the validity of a line of GPG's colons, its second field, is neither revoked, expired,
+/// disabled, invalid, not valid nor unknown to the system.
+fn gpgValid(validity: []const u8) bool {
+    return validity.len == 0 or std.mem.findAny(u8, validity, "rednio") == null;
 }
 
 /// The fields of a line of GPG's colons, at least 15, those it lacks empty.
@@ -418,14 +438,33 @@ test gpgKeys {
         \\fpr:::::::::ENCRYPTONLYENCRYPTONLYENCRYPTONLY000000:
         \\sec:u:255:22:STUB:1700000000:::u:::scESC:::#:::ed25519:::0:
         \\fpr:::::::::STUBSTUBSTUBSTUBSTUBSTUBSTUBSTUB00000000:
+        \\sec:u:255:22:STUBSUBSTUB:1700000000:::u:::cSC:::#:::ed25519:::0:
+        \\fpr:::::::::STUBSUBSTUBSTUBSUBSTUBSTUBSUBSTUB000000:
+        \\ssb:u:255:22:SUBSTUB:1700000000::::::s:::#:::ed25519::
+        \\fpr:::::::::SUBSTUBSUBSTUBSUBSTUBSUBSTUBSUBSTUB0000:
+        \\sec:u:255:22:REVOKEDSUB:1700000000:::u:::cSC:::#:::ed25519:::0:
+        \\fpr:::::::::REVOKEDSUBREVOKEDSUBREVOKEDSUB0000000000:
+        \\ssb:r:255:22:SUBREVOKED:1700000000::::::s:::+:::ed25519::
+        \\fpr:::::::::SUBREVOKEDSUBREVOKEDSUBREVOKED0000000000:
+        \\ssb:u:255:18:SUBENCRYPT:1700000000::::::e:::+:::cv25519::
+        \\fpr:::::::::SUBENCRYPTSUBENCRYPTSUBENCRYPT0000000000:
+        \\sec:u:255:22:5BEE18F83AFDEB24:1700000000:::u:::cSC:::#:::ed25519:::0:
+        \\fpr:::::::::0123456789ABCDEF01235BEE18F83AFDEB24:
+        \\uid:u::::1700000000::HASH::Grace <grace@example.com>::::::::::0:
+        \\ssb:u:255:22:SIGNINGSUB:1700000000::::::s:::+:::ed25519::
+        \\fpr:::::::::SIGNINGSUBSIGNINGSUBSIGNINGSUB0000000000:
         \\
     ;
     const found = try gpgKeys(arena.allocator(), listed);
-    try std.testing.expectEqual(1, found.len);
+    try std.testing.expectEqual(2, found.len);
     try std.testing.expectEqualStrings("0123456789ABCDEF01234AEE18F83AFDEB23", found[0].key.id);
     try std.testing.expectEqual(.openpgp, found[0].key.format);
     try std.testing.expectEqualStrings("Ada Lovelace <work:1> <ada@example.com>", found[0].name);
     try std.testing.expectEqualStrings("4AEE18F83AFDEB23", found[0].detail);
+    // The primary key kept elsewhere, by its own fingerprint, which git's `-u` signs with.
+    try std.testing.expectEqualStrings("0123456789ABCDEF01235BEE18F83AFDEB24", found[1].key.id);
+    try std.testing.expectEqualStrings("Grace <grace@example.com>", found[1].name);
+    try std.testing.expectEqualStrings("5BEE18F83AFDEB24", found[1].detail);
 }
 
 test agentKeys {

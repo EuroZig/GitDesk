@@ -251,10 +251,18 @@ pub fn lineEndings(said: []const u8) ?t.LineEndingsChange {
 }
 
 /// Whether all `said` says on stderr is warnings of line endings git converts, where it says
-/// anything.
+/// anything. git up to 2.36 writes the warning on two lines, "warning: LF will be replaced by
+/// CRLF in a.txt." and `original_endings` after it.
 pub fn onlyLineEndings(said: []const u8) bool {
+    const original_endings = "The file will have its original line endings in your working directory";
     var lines = std.mem.splitScalar(u8, said, '\n');
-    while (lines.next()) |line| if (line.len != 0 and lineEndingsIn(line) == null) return false;
+    var after_warning = false;
+    while (lines.next()) |line| {
+        if (line.len == 0) continue;
+        const warning = lineEndingsIn(line) != null;
+        if (!warning and !(after_warning and std.mem.eql(u8, line, original_endings))) return false;
+        after_warning = warning;
+    }
     return true;
 }
 
@@ -593,4 +601,19 @@ test "git's warning of line endings it converts names the ending the file has an
     try expectEqual(null, lineEndings("error: Could not access 'a.txt'\n"));
     try expect(!onlyLineEndings("error: Could not access 'a.txt'\n"));
     try expect(onlyLineEndings(""));
+}
+
+test "git 2.36's warning of line endings on two lines is a warning of line endings alone" {
+    const second = "The file will have its original line endings in your working directory\n";
+    const lf = "warning: LF will be replaced by CRLF in a.txt.\n" ++ second;
+    try expectEqual(t.LineEndingsChange{ .has = .lf, .becomes = .crlf }, lineEndings(lf).?);
+    try expect(onlyLineEndings(lf));
+    const crlf = "warning: CRLF will be replaced by LF in n.txt.\n" ++ second;
+    try expectEqual(t.LineEndingsChange{ .has = .crlf, .becomes = .lf }, lineEndings(crlf).?);
+    try expect(onlyLineEndings(crlf));
+    try expect(onlyLineEndings(lf ++ crlf));
+    // The second line counts only right after the first.
+    try expect(!onlyLineEndings(second));
+    try expect(!onlyLineEndings(lf ++ second));
+    try expect(!onlyLineEndings("warning: LF will be replaced by CRLF in a.txt.\nThe file will have\n"));
 }

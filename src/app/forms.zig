@@ -53,6 +53,8 @@ pub const Facts = struct {
     submodules: []const t.SubmoduleInfo = &.{},
     /// The remote the dialog open renames or edits the URL of; null for none.
     editedRemote: ?[]const u8 = null,
+    /// The branch the dialog open renames; null for none.
+    renamedBranch: ?[]const u8 = null,
     /// The worktree the dialog open renames, by its folder; null for none.
     renamedWorktree: ?[]const u8 = null,
     /// git-flow's prefix of the kind the open Start makes, before the name it is given; null for
@@ -1196,7 +1198,7 @@ const RefRule = struct { exists: words.Id, hint: words.Id, tag: bool = false, re
 const NameNotes = uim.compile.Notes(t.NameFields);
 
 /// The error and the hint of the name of a branch or a tag, as `rule` says; a rename to the name of
-/// the current branch sets `unchanged`.
+/// the branch renamed sets `unchanged`.
 fn refName(
     a: Allocator,
     facts: Facts,
@@ -1209,7 +1211,8 @@ fn refName(
     const in = facts.language;
     const raw = v.name orelse "";
     const clean = sanitizeRef(a, raw);
-    unchanged.* = clean.len != 0 and rule.rename and std.mem.eql(u8, clean, facts.branch);
+    const renamed = if (rule.rename) facts.renamedBranch else null;
+    unchanged.* = clean.len != 0 and if (renamed) |was| std.mem.eql(u8, clean, was) else false;
     const conflict = if (unchanged.*)
         plain(in, .enter_new_name)
     else if (contains(if (rule.tag) facts.tags else facts.branches, clean))
@@ -2260,9 +2263,10 @@ test "no form says a name is not changed before it is edited, and every one says
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // Each text holds the name of the branch checked out and of the remote renamed.
+    // Each text holds the name of the branch checked out and renamed, and of the remote renamed.
     var facts = no_facts;
     facts.editedRemote = facts.branch;
+    facts.renamedBranch = facts.branch;
     var said: std.EnumSet(M.Form) = .empty;
     inline for (@typeInfo(M.Form).@"enum".field_names) |name| {
         const form = @field(M.Form, name);
@@ -2291,6 +2295,18 @@ test "no form says a name is not changed before it is edited, and every one says
     try std.testing.expect(said.contains(.RenameRemoteDialog));
 }
 
+test "a rename of a branch other than the current one checks the new name against the branch renamed" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var facts = no_facts;
+    facts.renamedBranch = "feature-x";
+    const same = validate(a, .RenameBranchDialog, facts, .{ .name = "feature-x" });
+    try std.testing.expectEqualStrings("Enter a new name", same.errors.name.?);
+    const current = validate(a, .RenameBranchDialog, facts, .{ .name = "main" });
+    try std.testing.expectEqualStrings("A branch named main already exists", current.errors.name.?);
+}
+
 test "a form is valid when no field has an error" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -2303,7 +2319,9 @@ test "a form is valid when no field has an error" {
     const cleaned = validate(a, .CreateBranchDialog, no_facts, .{ .name = "hot fix" });
     try std.testing.expect(cleaned.valid());
     try std.testing.expectEqualStrings("Will be created as hot-fix", cleaned.hints.name.?);
-    const same = validate(a, .RenameBranchDialog, no_facts, .{ .name = "main" });
+    var renames_main = no_facts;
+    renames_main.renamedBranch = "main";
+    const same = validate(a, .RenameBranchDialog, renames_main, .{ .name = "main" });
     try std.testing.expectEqualStrings("Enter a new name", same.errors.name.?);
     const here = validate(a, .CreateRepositoryDialog, no_facts, .{ .name = "demo", .path = "/r" });
     try std.testing.expectEqualStrings("/r/demo already holds a repository", here.errors.name.?);

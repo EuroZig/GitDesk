@@ -2398,6 +2398,11 @@ test "a branch of a menu is renamed by its name" {
     defer j.destroy();
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.rename.open", {});
+    // The name of the branch renamed is unchanged, and that of the current one is another's.
+    j.edit(.{ .RenameBranchDialog = .{ .name = "feature-x" } });
+    try expectEqualStrings("Enter a new name", (try j.form(.RenameBranchDialog)).errors.name.?);
+    j.edit(.{ .RenameBranchDialog = .{ .name = "main" } });
+    try expectEqualStrings("A branch named main already exists", (try j.form(.RenameBranchDialog)).errors.name.?);
     j.edit(.{ .RenameBranchDialog = .{ .name = "feature y" } });
     j.send(.@"dialog.submit", {});
     const rename = try j.params(.@"Op.RenameBranch");

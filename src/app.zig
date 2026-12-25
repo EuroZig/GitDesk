@@ -331,6 +331,9 @@ pub const Window = struct {
     menu_remote_branch: Held(t.RemoteBranch) = .{},
     /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
     edited_remote: Held([]const u8) = .{},
+    /// The branch the open RenameBranchDialog renames, that of a row's menu or the current one: a
+    /// new name is another.
+    renamed_branch: Held([]const u8) = .{},
     /// The worktree the open RenameWorktreeDialog renames: its new name is another, beside it.
     renamed_worktree: Held([]const u8) = .{},
     /// The local branch the open PushBranchDialog pushes: the branch on the remote it proposes
@@ -500,6 +503,7 @@ pub const Window = struct {
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.edited_remote.clear();
+        app.renamed_branch.clear();
         app.renamed_worktree.clear();
         app.pushed_branch.clear();
         app.branch_pushed.clear();

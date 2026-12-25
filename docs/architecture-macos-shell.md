@@ -627,7 +627,9 @@ Why: [ADR 0045](adr/index.md#0045).
   the text before the caret, and `CompletionList.swift` draws the model's `completion` under the
   caret of its field while that field has the focus, a child panel that never becomes key: the
   field's commands ↓, ↑, Return, Tab and Escape go to it while it shows, and a row inserted
-  replaces the model's `word` in the field as typing does, which sends the edit
+  replaces the model's `word` in the field as typing does, which sends the edit, where the text
+  before the caret ends with that word; where it has been typed past, before the core's newer list
+  came, nothing is inserted and the list waits for that one
   ([conventions](ux/macos-conventions.md#a-word-completed-as-it-is-typed)). Escape, and a caret
   moved while the text stays as it was, by a click or an arrow, close it and send
   `commit.completion.close`. An issue's description edited in the detail and its comment field

@@ -385,8 +385,22 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         insert(table.clickedRow)
     }
 
+    /// The range of `word` where the text of `editor` ends with it at the caret, as the core took it
+    /// from what the field held before its caret, character for character; nil where the text has
+    /// moved past it, typed into before the core's list for the newer word came.
+    private func wordBeforeCaret(of editor: NSTextView) -> NSRange? {
+        let string = editor.string as NSString
+        let caret = min(editor.selectedRange().location, string.length)
+        let length = (word as NSString).length
+        guard length <= caret else { return nil }
+        let range = NSRange(location: caret - length, length: length)
+        return string.compare(word, options: .literal, range: range) == .orderedSame ? range : nil
+    }
+
     /// The word, its trigger with it, replaced by what the row inserts and a space where the core
     /// says, as GitHub Desktop inserts one: an edit of the field as typing is, which the field sends.
+    /// Where the text before the caret no longer ends with the word, the list waits for the core's
+    /// list of the newer one: nothing is inserted, and the Return or Tab that asked is the list's.
     /// What is code is a code span in a rich text editor where it takes styles, the space after it
     /// not. A value is the core's to put in place of its placeholder, and so is a row of a list that
     /// `picks`, which `picked` is told.
@@ -397,9 +411,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
             close()
             return picked(row)
         }
-        let caret = editor.selectedRange().location
-        let length = min((word as NSString).length, caret)
-        let range = NSRange(location: caret - length, length: length)
+        guard let range = wordBeforeCaret(of: editor) else { return }
         let text = shown.insert + (shown.spaced ? " " : "")
         close()
         guard editor.shouldChangeText(in: range, replacementString: text) else { return }

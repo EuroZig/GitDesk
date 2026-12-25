@@ -492,7 +492,9 @@ Why: [ADR 0042](adr/index.md#0042).
   - fixed: `diff.suppressBlankEmpty=false`, so a blank line of context is a space as any other;
     `log.showRoot=true`, so `git show` of the first commit has its patch; `log.showSignature=false`,
     so no check of a signature comes before a commit; `i18n.logOutputEncoding=UTF-8`, so a message
-    is read in the encoding git stores it in.
+    is read in the encoding git stores it in; `diff.submodule=short`, so a submodule's change in
+    a commit's or a stash's patch is its two lines of `Subproject commit`, as in the working
+    tree's, which `diff-index` prints whatever the key says.
   - Git LFS's filters, `filter.lfs.clean`, `filter.lfs.smudge`, `filter.lfs.process` and
     `filter.lfs.required`, as `git lfs install` writes them, where `git-lfs` is on the search path
     as the executors start and a `git config --get filter.lfs.process` in no repository reads

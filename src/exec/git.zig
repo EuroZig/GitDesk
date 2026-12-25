@@ -86,6 +86,9 @@ pub const Git = struct {
         .{ "log.showSignature", "false" },
         // Messages as UTF-8, the encoding git stores them in by default.
         .{ "i18n.logOutputEncoding", "UTF-8" },
+        // A submodule's change in a commit's or a stash's patch is its two lines of `Subproject
+        // commit`, as `diff-index` prints it for the working tree whatever the key says.
+        .{ "diff.submodule", "short" },
     };
 
     /// The variables that hand git `config` from its environment: `GIT_CONFIG_COUNT`, and

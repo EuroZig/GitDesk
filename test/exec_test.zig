@@ -6233,7 +6233,7 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "GIT_MERGE_AUTOEDIT", "no" },
         .{ "GIT_OPTIONAL_LOCKS", "0" },
         // The config every command runs with, over the person's.
-        .{ "GIT_CONFIG_COUNT", "4" },
+        .{ "GIT_CONFIG_COUNT", "5" },
         .{ "GIT_CONFIG_KEY_0", "diff.suppressBlankEmpty" },
         .{ "GIT_CONFIG_VALUE_0", "false" },
         .{ "GIT_CONFIG_KEY_1", "log.showRoot" },
@@ -6242,6 +6242,8 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "GIT_CONFIG_VALUE_2", "false" },
         .{ "GIT_CONFIG_KEY_3", "i18n.logOutputEncoding" },
         .{ "GIT_CONFIG_VALUE_3", "UTF-8" },
+        .{ "GIT_CONFIG_KEY_4", "diff.submodule" },
+        .{ "GIT_CONFIG_VALUE_4", "short" },
         // What the settings of the sandbox name.
         .{ "PATH", s.git_environment.searchPath.? },
         .{ "HOME", try s.path("home") },

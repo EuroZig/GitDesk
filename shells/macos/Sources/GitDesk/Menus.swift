@@ -1798,13 +1798,13 @@ enum MainMenu {
         // The submenu of a changed file's menu, for the one selected; its items send the folder
         // each carries.
         ignoreFolder.tag = pickEntry(GD_ACTION_changes_file_ignoreFolder) { core, item in
-            (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreFolder) }
+            if let folder = item.representedObject as? String { core.send(folder, gd_send_changes_file_ignoreFolder) }
         }
         addSubmenu(ignoreFolder, text(GD_TEXT_ignore_folder), id: "changes.file.ignoreFolder", to: branch)
         // The items of the extensions of the files selected; each sends the extension it carries, and
         // the first has no action, which dims it, while the changes' model lists none.
         let ignoreExtensionEntry = Entry(action: GD_ACTION_changes_file_ignoreExtension, pick: { core, item in
-            (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreExtension) }
+            if let ext = item.representedObject as? String { core.send(ext, gd_send_changes_file_ignoreExtension) }
         })
         let ignoreExtensionId = text(gd_action_name(GD_ACTION_changes_file_ignoreExtension))
         let firstExtension = add(text(GD_TEXT_ignore_extension_of_selected), ignoreExtensionEntry)

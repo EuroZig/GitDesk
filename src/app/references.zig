@@ -95,14 +95,14 @@ fn cut(a: Allocator, out: *std.ArrayList(t.Run), run: t.Run, before: ?u8, k: Kno
 }
 
 /// What finds the references of a text that follows `before` by `at`, `referenceAt` or
-/// `messageAt`, for `links.Spans`.
-pub fn Finder(comptime at: fn ([]const u8, usize, ?u8, Known) ?Found) type {
+/// `messageAt`, for `links.Spans`, which hands it the end of the word at each place.
+pub fn Finder(comptime at: fn ([]const u8, usize, ?u8, usize, Known) ?Found) type {
     return struct {
         k: Known,
         before: ?u8,
 
-        pub fn find(f: @This(), text: []const u8, i: usize, _: usize) ?Found {
-            return at(text, i, if (i > 0) text[i - 1] else f.before, f.k);
+        pub fn find(f: @This(), text: []const u8, i: usize, _: usize, end: usize) ?Found {
+            return at(text, i, if (i > 0) text[i - 1] else f.before, end, f.k);
         }
     };
 }
@@ -118,9 +118,10 @@ fn piece(run: t.Run, text: []const u8, kind: t.ReferenceKind, to: []const u8) t.
 
 /// The reference that starts at `at` of `text`, `before` the character before it: an issue, as a
 /// commit's message names one (`links.issueAt`), a person by `@login`, a commit by its sha. An id
-/// that is both an issue's and a commit's is the issue's, as a commit's message takes it.
-fn referenceAt(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
-    if (links.issueAt(text, at, before, k.issues)) |found|
+/// that is both an issue's and a commit's is the issue's, as a commit's message takes it. The word
+/// at `at` ends at `end`.
+fn referenceAt(text: []const u8, at: usize, before: ?u8, end: usize, k: Known) ?Found {
+    if (links.issueAt(text, at, before, end, k.issues)) |found|
         return .{ .kind = .issue, .to = found.issue.id, .end = found.end };
     if (!links.startsWord(before)) return null;
     if (text[at] == '@') return person(text, at, k.logins);
@@ -130,7 +131,7 @@ fn referenceAt(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
 /// The person, the commit or the file that starts at `at` of a commit's message, `before` the
 /// character before it, which `message.zig` finds the issues and the addresses of first: a person
 /// and a commit as an issue's text names them, a path as `messagePath` finds it.
-pub fn messageAt(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
+pub fn messageAt(text: []const u8, at: usize, before: ?u8, _: usize, k: Known) ?Found {
     if (links.startsWord(before)) {
         if (text[at] == '@') return person(text, at, k.logins);
         if (commit(text, at, k.commits)) |found| return found;

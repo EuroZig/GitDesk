@@ -8,6 +8,7 @@
 //! files it names.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -57,14 +58,19 @@ pub fn parts(a: Allocator, text: []const u8, context: Context) []const Part {
 }
 
 /// `text` cut into spans, scanned from its start, by what `finder` finds in it:
-/// `finder.find(text, at, plain)` finds a thing at `at`, the text that is no thing starting at
-/// `plain`, or none; a thing found ends at its `end`, where the scan goes on.
+/// `finder.find(text, at, plain, end)` finds a thing at `at`, the text that is no thing starting
+/// at `plain`, the word that starts at `at` ending at `end` (`endOfWord`), or none; a thing found
+/// ends at its `end`, where the scan goes on. The end of a word is found once for all the places
+/// of the word, so that a scan costs what grows with the length of the text.
 pub fn Spans(comptime Finder: type) type {
     return struct {
         text: []const u8,
         finder: Finder,
         /// Where the text that is no thing starts; null once the tail was given.
         plain: ?usize = 0,
+        /// The end of the word at a place scanned before, which is also the end of the word at
+        /// each place after that one and before it, as no white space is between them.
+        word_end: usize = 0,
 
         /// A thing `finder` finds.
         const Thing = @typeInfo(@typeInfo(@TypeOf(Finder.find)).@"fn".return_type.?).optional.child;
@@ -78,7 +84,8 @@ pub fn Spans(comptime Finder: type) type {
             const plain = spans.plain orelse return null;
             const text = spans.text;
             for (plain..text.len) |at| {
-                if (spans.finder.find(text, at, plain)) |found| {
+                if (at >= spans.word_end) spans.word_end = endOfWord(text, at);
+                if (spans.finder.find(text, at, plain, spans.word_end)) |found| {
                     spans.plain = found.end;
                     return .{ .plain = text[plain..at], .found = found, .text = text[at..found.end] };
                 }
@@ -94,20 +101,28 @@ const LinkFinder = struct {
     a: Allocator,
     context: Context,
 
-    pub fn find(f: LinkFinder, text: []const u8, at: usize, plain: usize) ?Found {
+    pub fn find(f: LinkFinder, text: []const u8, at: usize, plain: usize, end: usize) ?Found {
         const a = f.a;
         const issues = f.context.issues;
         // The character before, of the text that is not a link: none right after a link.
         const before: ?u8 = if (at > plain) text[at - 1] else null;
         return switch (text[at]) {
-            '#' => defaultIssue(text, at, before, issues) orelse
-                if (f.context.page) |page| hostedIssue(a, text, at, page) else null,
-            '@' => if (f.context.page != null) person(a, text, at, before) else null,
-            'h' => address(a, text, at, before, f.context.page),
+            '#' => defaultIssue(text, at, before, end, issues) orelse
+                if (f.context.page) |page| hostedIssue(a, text, at, end, page) else null,
+            '@' => if (f.context.page != null) person(a, text, at, before, end) else null,
+            'h' => address(a, text, at, before, end, f.context.page),
             else => null,
-        } orelse forgeIssue(text, at, before, issues) orelse localIssue(text, at, before, issues);
+        } orelse forgeIssue(text, at, before, end, issues) orelse localIssue(text, at, before, end, issues);
     }
 };
+
+/// The characters the scans of a word looked at, `endOfWord`'s and `numbered`'s, which a test
+/// holds to a bound; nothing outside the tests.
+var scanned: if (builtin.is_test) usize else void = if (builtin.is_test) 0 else {};
+
+fn countScanned(characters: usize) void {
+    if (builtin.is_test) scanned += characters;
+}
 
 /// A link found at a place of a text, and where the text after it starts.
 const Found = struct { part: Part, end: usize };
@@ -116,26 +131,31 @@ const Found = struct { part: Part, end: usize };
 pub const NamedIssue = struct { issue: t.Issue, end: usize };
 
 /// The issue of `issues` that the word at `at` of `text` names, as `parts` finds one of the area
-/// Issues, `before` the character before it: by its number on the default mirror's forge (`#40`),
-/// by its id on a forge (`gh#40`) or by its id (`#2c41cac`); null where it names none, or several.
-pub fn issueAt(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue) ?NamedIssue {
-    const found = defaultIssue(text, at, before, issues) orelse forgeIssue(text, at, before, issues) orelse
-        localIssue(text, at, before, issues) orelse return null;
+/// Issues, `before` the character before it, the word ending at `end` (`endOfWord`): by its number
+/// on the default mirror's forge (`#40`), by its id on a forge (`gh#40`) or by its id (`#2c41cac`);
+/// null where it names none, or several.
+pub fn issueAt(text: []const u8, at: usize, before: ?u8, end: usize, issues: []const t.Issue) ?NamedIssue {
+    const found = defaultIssue(text, at, before, end, issues) orelse forgeIssue(text, at, before, end, issues) orelse
+        localIssue(text, at, before, end, issues) orelse return null;
     return .{ .issue = found.part.link.?.issue, .end = found.end };
 }
 
 /// Where the word that starts at `at` ends: at the next ASCII white space after it (a space, a
 /// tab, a line feed, a carriage return), else at the end of the text.
 fn endOfWord(text: []const u8, at: usize) usize {
-    for (text[at + 1 ..], at + 1..) |c, place| if (std.ascii.isWhitespace(c)) return place;
+    for (text[at + 1 ..], at + 1..) |c, place| if (std.ascii.isWhitespace(c)) {
+        countScanned(place - at);
+        return place;
+    };
+    countScanned(text.len - at);
     return text.len;
 }
 
-/// The end of the word that starts at `at` without a `)`, then a `.`, then a `,` at its end, each
-/// where it has one: a number in parentheses, as GitHub's squash and merge writes it, at the end of
-/// a sentence, or in a list.
-fn trimmedEnd(text: []const u8, at: usize) usize {
-    var end = endOfWord(text, at);
+/// `end`, the end of the word that starts at `at`, without a `)`, then a `.`, then a `,` at its
+/// end, each where it has one: a number in parentheses, as GitHub's squash and merge writes it, at
+/// the end of a sentence, or in a list.
+fn trimmedEnd(text: []const u8, at: usize, word_end: usize) usize {
+    var end = word_end;
     for (").,") |c| if (end > at and text[end - 1] == c) {
         end -= 1;
     };
@@ -143,8 +163,8 @@ fn trimmedEnd(text: []const u8, at: usize) usize {
 }
 
 /// `#123` at `at`, an issue of the repository on its page, `page/issues/123`.
-fn hostedIssue(a: Allocator, text: []const u8, at: usize, page: []const u8) ?Found {
-    const end = trimmedEnd(text, at);
+fn hostedIssue(a: Allocator, text: []const u8, at: usize, word_end: usize, page: []const u8) ?Found {
+    const end = trimmedEnd(text, at, word_end);
     const word = text[at..end];
     if (word.len < 2) return null;
     for (word[1..]) |c| if (!std.ascii.isDigit(c)) return null;
@@ -154,9 +174,9 @@ fn hostedIssue(a: Allocator, text: []const u8, at: usize, page: []const u8) ?Fou
 }
 
 /// `@ada` at `at`, after white space or at the start, the person's page on github.com.
-fn person(a: Allocator, text: []const u8, at: usize, before: ?u8) ?Found {
+fn person(a: Allocator, text: []const u8, at: usize, before: ?u8, word_end: usize) ?Found {
     if (before) |c| if (!std.ascii.isWhitespace(c)) return null;
-    var end = endOfWord(text, at);
+    var end = word_end;
     if (text[end - 1] == '!' or text[end - 1] == ',') end -= 1;
     const word = text[at..end];
     if (word.len < 2) return null;
@@ -172,9 +192,8 @@ pub fn isLoginCharacter(c: u8) bool {
 
 /// An address of the web at `at`, after white space or at the start: `http://` or `https://` and
 /// the rest of the word. One of an issue of `page` shows as the issue's number.
-fn address(a: Allocator, text: []const u8, at: usize, before: ?u8, page: ?[]const u8) ?Found {
+fn address(a: Allocator, text: []const u8, at: usize, before: ?u8, end: usize, page: ?[]const u8) ?Found {
     if (before) |c| if (!std.ascii.isWhitespace(c)) return null;
-    const end = endOfWord(text, at);
     const word = text[at..end];
     const scheme = if (std.mem.startsWith(u8, word, "https://"))
         "https://".len
@@ -211,12 +230,14 @@ pub fn startsWord(before: ?u8) bool {
 const Numbered = struct { prefix: []const u8, number: u64 };
 
 /// The number after the last `#` of `word`, and what is before it; null where no digits follow it.
+/// Read from the end of the word, the digits and the `#` alone.
 fn numbered(word: []const u8) ?Numbered {
-    const hash = std.mem.findScalarLast(u8, word, '#') orelse return null;
-    const digits = word[hash + 1 ..];
-    if (digits.len == 0) return null;
-    for (digits) |c| if (!std.ascii.isDigit(c)) return null;
-    return .{ .prefix = word[0..hash], .number = std.fmt.parseInt(u64, digits, 10) catch return null };
+    var start = word.len;
+    while (start > 0 and std.ascii.isDigit(word[start - 1])) start -= 1;
+    countScanned(word.len - start + 1);
+    if (start == word.len or start == 0 or word[start - 1] != '#') return null;
+    const hash = start - 1;
+    return .{ .prefix = word[0..hash], .number = std.fmt.parseInt(u64, word[start..], 10) catch return null };
 }
 
 /// `word`, which ends at `end`, as the link of the one issue of `issues` that `names` holds of with
@@ -232,9 +253,9 @@ fn oneIssue(word: []const u8, end: usize, issues: []const t.Issue, context: anyt
 
 /// `#40` at `at`, at the start of a word: the issue of `issues` with that number on the default
 /// mirror's forge, as `git issue` takes it, where one has it.
-fn defaultIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue) ?Found {
+fn defaultIssue(text: []const u8, at: usize, before: ?u8, word_end: usize, issues: []const t.Issue) ?Found {
     if (!startsWord(before)) return null;
-    const end = trimmedEnd(text, at);
+    const end = trimmedEnd(text, at, word_end);
     const word = text[at..end];
     const id = numbered(word) orelse return null;
     if (id.prefix.len != 0) return null;
@@ -249,9 +270,9 @@ fn defaultIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issu
 /// `gh#40`, by the name or the alias of a mirror, whatever the case of its letters, or
 /// `github:ada/engine#40`, a `Provider-ID` of its history, the owner and the name of one of GitHub
 /// whatever their case, as github.com takes them.
-fn forgeIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue) ?Found {
+fn forgeIssue(text: []const u8, at: usize, before: ?u8, word_end: usize, issues: []const t.Issue) ?Found {
     if (issues.len == 0 or !startsWord(before)) return null;
-    const end = trimmedEnd(text, at);
+    const end = trimmedEnd(text, at, word_end);
     const word = text[at..end];
     const id = numbered(word) orelse return null;
     if (id.prefix.len == 0) return null;
@@ -285,9 +306,9 @@ fn forgeIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue)
 /// An id of an issue of `issues` at `at`, at the start of a word, with a `#` before it or not: as
 /// many characters of the id as its short id has, or more, which name one issue, whatever the
 /// case of its letters.
-fn localIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue) ?Found {
+fn localIssue(text: []const u8, at: usize, before: ?u8, word_end: usize, issues: []const t.Issue) ?Found {
     if (issues.len == 0 or !startsWord(before)) return null;
-    const end = trimmedEnd(text, at);
+    const end = trimmedEnd(text, at, word_end);
     const word = text[at..end];
     const id = if (word.len != 0 and word[0] == '#') word[1..] else word;
     if (id.len < shortest_issue_id) return null;
@@ -706,4 +727,24 @@ test "the repository's page is of upstream, else of origin or the first remote, 
     try testing.expectEqualStrings("https://github.com/grace/engine", repositoryPage(a, fork[0..2]).?);
     try testing.expectEqualStrings("https://github.com/grace/x", repositoryPage(a, fork[0..1]).?);
     try testing.expectEqual(null, repositoryPage(a, &.{}));
+}
+
+test "a scan of a word without a space looks at a number of characters that grows with its length" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const author: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = 0, .offset = 0 };
+    const id = "2c41cac0-0000-4000-8000-000000000001";
+    const issue: t.Issue = .{ .id = id, .shortId = "", .title = "", .state = .open, .author = author };
+    const context: Context = .{ .page = "https://github.com/ada/engine", .issues = &.{issue} };
+    // A rule of `=`, where each place starts a word, and one whose every word ends in a number,
+    // which the page's `#40` ends.
+    const rule = try a.alloc(u8, 100_000);
+    @memset(rule, '=');
+    const numbered_rule = try std.mem.concat(a, u8, &.{ rule, "#40" });
+    for ([_][]const u8{ rule, numbered_rule }, [_]usize{ 1, 2 }) |text, expected| {
+        scanned = 0;
+        try testing.expectEqual(expected, parts(a, text, context).len);
+        try testing.expect(scanned <= 6 * text.len);
+    }
 }

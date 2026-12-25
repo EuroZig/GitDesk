@@ -426,7 +426,8 @@ none crosses as JSON text.
   among them (`issuesSynced`). Behind `AutoFetch`, a sync that fails with `Remote.Failed` as the
   last one of its remote did (`Window.sync_failed`) says nothing new, as such a fetch does: the
   notice stays as it is, and one of a fetch that failed goes as the fetch ends done; a cancel ends
-  the call as one does. A clone whose step of Git LFS failed after git made it
+  the call as one does. A give-up of the sync's git that fails, as its helper went just before,
+  ends the call as the give-up would have (`syncGivenUp`). A clone whose step of Git LFS failed after git made it
   (`RemoteEnd.lfsFailed`) opens as any clone does: the call keeps the step (`lfs_failed`), hands
   it over with the clone (`Handoff.lfsFailed`), and the window that opens the clone says "The
   repository was cloned, but Git LFS couldn't install its hooks: …", or "… couldn't download its

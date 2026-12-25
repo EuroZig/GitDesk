@@ -1413,6 +1413,10 @@ fn stepFailed(
         if (!app.dropped(op, call.subject)) app.issuesNotSynced(op, call.id, call.task, err);
         return status(app, op, call) orelse end(op, call);
     }
+    // The sync's git given up failed, as its helper went just before: the call goes on as after
+    // the give-up, which is a cancel of the sync where the person cancelled its question, and the
+    // sync that failed already where it couldn't ask.
+    if (comptime effect == .@"Git.GiveUp") if (syncGivenUp(op, call)) return succeeded(app, op, call, effect, .{});
     // A close of an issue after a commit that went through failed: the commit counts as done, a
     // notice says the issue was not closed, and why, and the next close follows.
     if (comptime commands.closesIssues(op) and effect == .@"Git.EditIssue") {
@@ -1588,6 +1592,18 @@ pub fn readWhereMoved(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
 fn ofSync(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) bool {
     if (comptime writesIssues(op)) return false;
     return syncStep(op, call, effect);
+}
+
+/// Whether the `Git.GiveUp` that ended of a call of `op` gave up the sync of the issues behind a
+/// fetch, a pull or a push: one whose question ended with the call's failure, and is still the
+/// command at `kept.taken`, or one that couldn't ask, which failed as a sync does and counted as
+/// taken, with no failure of the call's.
+fn syncGivenUp(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
+    if (comptime writesIssues(op) or !@hasField(M.Next(op), "Git.SyncIssues")) return false;
+    const kept = call.kept;
+    const given_up = if (kept.failure != null) kept.taken else if (kept.taken != 0) kept.taken - 1 else return false;
+    const asking = command(op, call, given_up) orelse return false;
+    return asking == .@"Git.SyncIssues";
 }
 
 /// Whether the step `effect` that ended of a call of `op` is a sync of the issues, or the answer to

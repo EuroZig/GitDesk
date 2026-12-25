@@ -802,6 +802,39 @@ test "a cancelled fetch is silent" {
     try j.expectRunning(&.{});
 }
 
+test "a fetch whose sync's question is cancelled, and whose give-up fails, is done with no error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .credentials = .{ .host = "example.com" } } } });
+    try j.expectStack(&.{ .ChangesView, .SignInDialog });
+    j.send(.@"dialog.cancel", {});
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    // The helper went just before, and the sync failed without it: the fetch ends as the sync's
+    // cancel does.
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "fatal: could not read Username" });
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 1 }));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.GiveUp", .@"Git.Status" });
+    try j.expectRunning(&.{});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(null, (try j.topModel(.ChangesView)).notice);
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+
+    // The background's sync can't ask, and is given up at once: one whose give-up fails leaves the
+    // fetch done too.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .credentials = .{ .host = "example.com" } } } });
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "fatal: could not read Username" });
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 2 }));
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+}
+
 test "a status that can't be read after a cancelled pull is said, and not read again" {
     const j = try Journey.start(.{});
     defer j.destroy();

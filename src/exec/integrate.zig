@@ -22,7 +22,8 @@ const t = shared.t;
 ///   own, else a merge commit with git's message;
 /// - `squash`: one new commit with the changes of the branch's commits, and
 ///   git's message that lists them; nothing is committed when it brings no
-///   change, and git's message is removed. A branch the current one has leaves
+///   change, and git's message is removed. Changes the index held before it
+///   stay there, out of the commit. A branch the current one has leaves
 ///   the index as it is. A squash that conflicts waits for
 ///   its commit as a merge, with git's message kept for it
 ///   (docs/adr/index.md#0100);
@@ -35,12 +36,19 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
         .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", try r.refName(.heads, request.branch) }),
         .squash => {
             const branch = try r.refName(.heads, request.branch);
+            // Changes the index holds are left out of the commit by committing the tree of `branch`,
+            // which is what the squash brought only where HEAD is an ancestor of it. Git takes a
+            // squash over such changes only then; where it took one otherwise, the index is
+            // committed as it is, which can't lose what HEAD has.
+            const staged = !try conflicts.nothingToCommit(r) and
+                try r.succeeds(&.{ "merge-base", "--is-ancestor", "HEAD", branch });
             _ = try r.out(&.{ "merge", "--squash", "--end-of-options", branch });
             // A branch the current one has brings nothing, and git writes no message for it: what
             // the index holds then is the user's, and stays.
             if (try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) return;
-            // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them.
-            try conflicts.commitSquash(r);
+            // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them;
+            // with the changes it held before, where there were any, which stay out of the commit.
+            if (staged) try conflicts.commitSquashOver(r, branch) else try conflicts.commitSquash(r);
         },
         .rebase => try rebaseOnto(r, request.branch),
     }

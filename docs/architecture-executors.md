@@ -736,7 +736,11 @@ Why: [ADR 0042](adr/index.md#0042).
   and adds those with none with `git add`; one with a marker left, or none to count, stays
   conflicted, and git refuses to go on. A cherry-pick or a revert whose commit brings nothing once resolved
   is continued with `--skip`: that commit is left out
-  ([ADR 0092](adr/index.md#0092)). A squash merge
+  ([ADR 0092](adr/index.md#0092)). A squash merge commits what it brought alone: git takes one
+  over changes in the index only where it fast-forwards, and refuses one of a file the branch
+  changed too, so where the index differed from HEAD before it, the index is set to the branch's
+  tree with `git read-tree` for the commit, and to what the squash left after it
+  ([decisions](decisions.md)). A squash merge
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
   operation, `Git.Abort` and `Git.Continue` fail and run nothing: the conflicts a command left
   that is over are resolved, and have nothing to abort

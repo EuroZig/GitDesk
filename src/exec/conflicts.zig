@@ -166,6 +166,29 @@ pub fn commitSquash(r: *git.Run) git.Error!void {
     }
 }
 
+/// Commits the squash merge of `branch` that git took over changes the index held before it, as
+/// `commitSquash` does, with what the squash brought alone: the index holds the changes it held
+/// after it, as they were. Git takes a squash over such changes only where it fast-forwards, the
+/// current branch an ancestor of `branch`, and refuses one of a file the branch changed too: the
+/// squash brought the tree of `branch`, which is committed from an index that holds it, renames and
+/// deletions with it. Where the commit fails, the index is put back as the squash left it
+/// (`test/exec_test.zig`, "a squash merge over a change in the index commits what the branch
+/// brought, and leaves the change in the index").
+pub fn commitSquashOver(r: *git.Run, branch: []const u8) git.Error!void {
+    const held = try r.line(&.{"write-tree"});
+    _ = try r.out(&.{ "read-tree", branch });
+    commitSquash(r) catch |e| {
+        r.cleanUp(&.{ "read-tree", held });
+        return e;
+    };
+    _ = try r.out(&.{ "read-tree", held });
+}
+
+/// Whether the index holds what the last commit has: no conflicted file and no change to commit.
+pub fn nothingToCommit(r: *git.Run) !bool {
+    return r.succeeds(&what_waits.index_is_head_args);
+}
+
 /// Runs `args`, which goes on past the step `found` waits at. Where git goes on and stops at the
 /// next step, conflicted or not applied, it exits non-zero, and the place of what waits is past the
 /// one read before the command: the command did what it was asked, and returns; the status read
@@ -211,11 +234,6 @@ pub fn skipPatch(work: *Work) !void {
 
 /// Why a skip fails where nothing waits at a patch.
 const no_patch = "no git am or rebase that applies patches waits at a patch to skip";
-
-/// Whether the index holds what the last commit has: no conflicted file and no change to commit.
-fn nothingToCommit(r: *git.Run) !bool {
-    return r.succeeds(&what_waits.index_is_head_args);
-}
 
 /// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits, or a squash merge that
 /// waits with the index and the files it changed. The conflicts a command left that is over have

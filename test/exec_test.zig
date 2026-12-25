@@ -3334,6 +3334,51 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "nowhere", .strategy = .squash });
 }
 
+test "a squash merge over a change in the index commits what the branch brought, and leaves the change in the index" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "g.txt", "g\n", "Add g");
+    try s.commitFile("work", "x.txt", "x\n", "Add x");
+    // The branch is ahead: it adds a file, renames one and deletes another.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "topic" });
+    try s.write("work/b.txt", "b\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    _ = try s.git("work", &.{ "mv", "x.txt", "y.txt" });
+    _ = try s.git("work", &.{ "rm", "--quiet", "a.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--message", "Change the files on topic" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-" });
+    const before = try s.revParse("work", "HEAD");
+
+    // A file added and one changed, in the index, of files the branch doesn't touch.
+    try s.write("work/f.txt", "f\n");
+    try s.write("work/g.txt", "g, staged\n");
+    _ = try s.git("work", &.{ "add", "f.txt", "g.txt" });
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    const squashed = try s.status(repo);
+    try expectEqual(null, squashed.operation);
+    try expect(std.mem.startsWith(u8, squashed.commits[0].summary, "Squashed commit"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD^"));
+    try expectEqualStrings(try s.revParse("work", "topic^{tree}"), try s.revParse("work", "HEAD^{tree}"));
+    try expectEqualStrings("f.txt\ng.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
+    try expectEqualStrings("", try s.git("work", &.{ "diff", "--name-only" }));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+
+    // A change in the index of a file the branch changes too: git refuses, and nothing moves.
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    _ = try s.git("work", &.{ "branch", "ahead" });
+    try commitOn(s, "work", "ahead", "g.txt", "g, ahead\n", "Change g ahead");
+    try s.write("work/g.txt", "g, staged again\n");
+    _ = try s.git("work", &.{ "add", "g.txt" });
+    const kept = try s.revParse("work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "ahead", .strategy = .squash });
+    try expectEqualStrings(kept, try s.revParse("work", "HEAD"));
+    try expectEqualStrings("g.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
+    try expectEqualStrings("g, staged again\n", try s.read("work/g.txt"));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+}
+
 test "a rebase writes the commits of the branch again on top of another, and one that stops is continued or aborted" {
     const s = try Sandbox.create();
     defer s.destroy();

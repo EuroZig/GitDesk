@@ -369,7 +369,24 @@ fn startHelper(s: *Sandbox, number: []const u8, asked: Asked) !u8 {
     };
 }
 
-test "the socket refuses a helper of no command, and one whose command asks already" {
+/// Waits until `count` helpers wait behind the question the command that asks asked.
+fn waitForWaiting(s: *Sandbox, count: usize) !void {
+    const asking = s.executors.asking.?;
+    const io = s.io;
+    asking.mutex.lockUncancelable(io);
+    defer asking.mutex.unlock(io);
+    const limit: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
+    const deadline = limit.toDeadline(io);
+    while (asking.commands.items[0].waiting.items.len != count)
+        try asking.changed.waitTimeout(io, &asking.mutex, deadline);
+}
+
+/// The number of the command that asks, as its helper names it.
+fn numberOfCommand(s: *Sandbox) ![]const u8 {
+    return s.arena().dupe(u8, &s.executors.asking.?.commands.items[0].number);
+}
+
+test "the socket refuses a helper of no command, and one waiting behind its command's question as it ends" {
     var h: Http = undefined;
     try h.start();
     defer h.stop();
@@ -378,13 +395,90 @@ test "the socket refuses a helper of no command, and one whose command asks alre
 
     try expectEqual(1, try startHelper(s, stranger, .question));
     _ = (try h.clone()).prompt.?.credentials;
-    const number = try s.arena().dupe(u8, &s.executors.asking.?.commands.items[0].number);
+    const number = try numberOfCommand(s);
     try expectEqual(1, try startHelper(s, stranger, .question));
-    try expectEqual(1, try startHelper(s, number, .question));
-    // The question the clone asked still waits, and is answered.
+    var behind = try s.io.concurrent(startHelper, .{ s, number, .question });
+    errdefer _ = behind.cancel(s.io) catch {};
+    try waitForWaiting(s, 1);
+    // The question the clone asked is answered; the one behind it is asked next, and the clone
+    // that ends with the answer refuses it.
     const answered = try answer(s, try credentials(s, "ada", "secret"));
-    try expectEqual(null, (try answered.ended).prompt);
+    const asked_next = (try answered.ended).prompt;
+    try expectEqual(1, try behind.await(s.io));
     try expect(try s.exists("clone/a.txt"));
+    // Its dialog, given up, ends as the clone did.
+    const given_up = try s.call(.@"Git.GiveUp", null, {});
+    if (asked_next) |next| {
+        try expectEqualStrings("example.com", next.credentials.host);
+        try expectEqual(null, given_up.ended.?.prompt);
+    }
+    try expectNoneWaits(s);
+}
+
+test "a cancel refuses the helper whose question is asked and the one waiting behind it" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+
+    _ = (try h.clone()).prompt.?.credentials;
+    var behind = try s.io.concurrent(startHelper, .{ s, try numberOfCommand(s), .question });
+    errdefer _ = behind.cancel(s.io) catch {};
+    try waitForWaiting(s, 1);
+    const job = s.job(.@"Git.Answer", null, try credentials(s, "ada", "secret"));
+    job.cancel(try s.executor(.@"Git.Answer"));
+    try std.testing.expectError(error.OpFailed, s.runAsked(.@"Git.Answer", job));
+    try expectEqual(.Cancelled, s.failure.?.name);
+    try expectEqual(1, try behind.await(s.io));
+    try expectNoneWaits(s);
+    try expect(!try s.exists("clone"));
+}
+
+test "a second question of a command asked while its first waits is asked after it" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    // git's first helper starts the helper the build makes twice at once, with git's question and
+    // with a code's, and hands git the answer to its own.
+    const real = s.askpass.?;
+    try s.writeScript("helper", try s.arena().print(
+        \\if mkdir '{0s}/first' 2>/dev/null; then
+        \\  '{1s}' "$1" > '{0s}/first/out' & first=$!
+        \\  '{1s}' 'Verification code: ' > '{0s}/code' & second=$!
+        \\  wait $second; echo $? > '{0s}/code.status'
+        \\  wait $first; cat '{0s}/first/out'
+        \\else
+        \\  exec '{1s}' "$@"
+        \\fi
+    , .{ s.root, real }));
+    s.askpass = try s.path("helper");
+    try s.restart();
+
+    // Which of the two asks first is the helpers' to say; each is asked.
+    var asked_name = false;
+    var asked_code = false;
+    var prompt = (try h.clone()).prompt.?;
+    while (true) {
+        const given = switch (prompt) {
+            .credentials => given: {
+                asked_name = true;
+                break :given try credentials(s, "ada", "secret");
+            },
+            .other => |other| given: {
+                try expectSays(other.text, "Verification code");
+                asked_code = true;
+                break :given try secret(s, "123456");
+            },
+            else => return error.TestUnexpectedResult,
+        };
+        prompt = (try (try answer(s, given)).ended).prompt orelse break;
+    }
+    try expect(asked_name and asked_code);
+    try expectEqualStrings("0\n", try s.read("code.status"));
+    try expectEqualStrings("123456\n", try s.read("code"));
+    try expectEqualStrings(h.sha, try s.revParse("clone", "HEAD"));
+    try expectNoneWaits(s);
 }
 
 test "a helper killed while its question waits leaves the command asking, and a notice of ssh asks nothing" {
@@ -482,6 +576,46 @@ test "ssh asks whether to trust a new host, then for the passphrase, and the fet
     try expectEqual(null, (try unlocked.ended).prompt);
     for (unlocked.job.job.payload.@"Git.Answer".secret.text) |c| try expectEqual(0, c);
     try expect(try s.exists("known_hosts"));
+    try expectNoneWaits(s);
+}
+
+/// Writes the helper `helper` and names it in the settings: for each question it starts the helper
+/// the build makes twice at once, with that question, as two ssh processes of one command ask, and
+/// keeps what each was handed in `first` and `second` and how each exited in `first.code` and
+/// `second.code`; git is handed what the first was.
+fn askTwiceAtOnce(s: *Sandbox) !void {
+    const real = s.askpass.?;
+    try s.writeScript("helper", try s.arena().print(
+        \\'{1s}' "$1" > '{0s}/first' & first=$!
+        \\'{1s}' "$1" > '{0s}/second' & second=$!
+        \\wait $first; echo $? > '{0s}/first.code'
+        \\wait $second; echo $? > '{0s}/second.code'
+        \\cat '{0s}/first'
+    , .{ s.root, real }));
+    s.askpass = try s.path("helper");
+    try s.restart();
+}
+
+test "two helpers of one command that ask for the same passphrase at once are both handed one answer" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var started = try startSsh(s);
+    defer started.server.stop();
+    const server = &started.server;
+    try server.know();
+    try askTwiceAtOnce(s);
+
+    const first = try fetchAsked(s, .@"Git.Fetch", started.repo);
+    try expectEqualStrings(try server.namedKey(), first.prompt.?.passphrase.key);
+    // The second asks while the person is still to answer the first; one that asks after the
+    // answer is asked again, as ssh asks a wrong passphrase again in the same words.
+    try waitForWaiting(s, 1);
+    const unlocked = try answer(s, try secret(s, remotes.passphrase));
+    try expectEqual(null, (try unlocked.ended).prompt);
+    for ([_][]const u8{ "first", "second" }) |helper| {
+        try expectEqualStrings("0\n", try s.read(try s.arena().print("{s}.code", .{helper})));
+        try expectEqualStrings(remotes.passphrase ++ "\n", try s.read(helper));
+    }
     try expectNoneWaits(s);
 }
 

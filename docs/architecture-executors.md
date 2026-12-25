@@ -1106,10 +1106,14 @@ Why: [ADR 0042](adr/index.md#0042).
   - **The socket** is a Unix socket the executors listen on from their start, in the temporary
     folder of the settings (`tempDir`), else in the folder of the app's state; a platform or a
     folder where none can be made leaves git asking nothing. A helper whose number names no
-    command, or whose command is given up or ended, is refused, and so is one whose command's
-    helper waits already and stays a second more. A helper that goes while its question waits,
-    killed by git or ssh, takes its question with it: the command's next helper asks, and an
-    answer to the question that went hands nothing and ends as the command does next. Its
+    command, or whose command is given up or ended, is refused. A helper whose command's helper
+    waits already, as two ssh processes of one command ask at once where `fetch.parallel` or
+    `submodule.fetchJobs` runs them side by side, waits behind it: the answer to the first
+    question hands each helper that waits on the same words, but for `other`, which serves once,
+    the same answer, and the next question that waits is asked after it. A cancel, a give-up and
+    the command's end refuse every helper that waits. A helper that goes while its question
+    waits, killed by git or ssh, takes its question with it: the command's next helper asks, and
+    an answer to the question that went hands nothing and ends as the command does next. Its
     dialog stays open, as no effect runs to tell the app; given up once the command ended, it
     ends as the command did (`Git.GiveUp`).
   - **A command that may ask runs on a task of its own**, kept by the id of its call; the effect
@@ -1123,7 +1127,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - **`Git.Answer`** hands the answer to the helper of its call's command, and ends as the
     command ends, the next question among the ends. To `credentials` it hands git the username
     and keeps the password for git's second question of the same host, which it answers without
-    ending an effect; where git asked for the password alone, it hands that. To `passphrase`
+    ending an effect, for each git of the command until it ends; where git asked for the
+    password alone, it hands that. To `passphrase`
     and `other` it hands the secret, to `host` "yes". The executors overwrite the request's copy
     of the secret and their own once the helper has it. A wrong password ends as `Remote.Failed`
     with git's words; a wrong passphrase ends with the question again, as ssh asks three times.

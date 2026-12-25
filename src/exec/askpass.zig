@@ -14,11 +14,14 @@
 //!
 //! git asks for a username and then for a password, in two questions: the first ends the effect
 //! with `credentials`, the answer hands git the username, and the command keeps the password for
-//! git's second question of the same host, which it answers without ending an effect. A secret is
-//! overwritten once the helper has it. A helper that names no command waiting, or whose command
-//! stopped, is refused, and so is one whose command's helper waits already and stays. A helper
-//! that goes while its question waits takes the question with it, and the command asks again; an
-//! answer to the question that went, or its giving up, ends as the command does next.
+//! git's second question of the same host, which it answers without ending an effect, for each git
+//! of the command. A secret is overwritten once the helper has it. A helper that names no command
+//! waiting, or whose command stopped, is refused. One whose command's helper waits already, as two
+//! ssh processes of one command ask at once, waits behind it: the answer to the first hands it the
+//! same answer where it asks the same words, but for a question of no kind it reads, which serves
+//! once, and else it is asked next. A helper that goes while its question waits takes the question
+//! with it, and the command asks again; an answer to the question that went, or its giving up, ends
+//! as the command does next.
 //!
 //! The answers to a username, a password and a passphrase that a fetch, a pull or a push went
 //! through with serve the next command of its call, the sync of the issues, which asks the same
@@ -304,7 +307,7 @@ pub const Asking = struct {
         const number = number_buffer[0..number_read.len];
         @memcpy(number, number_read);
         const question = (reader.interface.takeDelimiter(0) catch return) orelse "";
-        if (!try a.take(stream, number, question)) return;
+        if (!a.take(stream, number, question)) return;
 
         // The helper sends nothing more: the stream ends where it goes, or where its command ends it.
         _ = reader.interface.discardRemaining() catch {};
@@ -312,48 +315,22 @@ pub const Asking = struct {
         a.mutex.lockUncancelable(io);
         defer a.mutex.unlock(io);
         const command = a.byNumber(number) orelse return;
-        if (command.pending) |pending| if (pending.stream.socket.handle == stream.socket.handle) command.went();
+        command.went(stream);
     }
 
     /// Hands `question` of the helper on `stream` to the command `number` names, or answers it from
     /// what the command keeps; false where the helper is answered or refused. A helper of a command
-    /// whose helper waits already waits a moment for that one to go, as ssh starts its next helper
-    /// once it killed the one before, and is refused where it stays.
-    fn take(a: *Asking, stream: Io.net.Stream, number: []const u8, question: []const u8) Io.Cancelable!bool {
-        const io = a.io;
-        a.mutex.lockUncancelable(io);
-        defer a.mutex.unlock(io);
-        const deadline = going.toDeadline(io);
-        const command = while (true) {
-            const command = a.byNumber(number) orelse return false;
-            if (command.end != null or command.stop != .asking) return false;
-            if (command.pending == null) break command;
-            a.changed.waitTimeout(io, &a.mutex, deadline) catch |e| switch (e) {
-                error.Timeout => return false,
-                error.Canceled => return error.Canceled,
-            };
-        };
-        // A question the call's command before it went through with.
-        if (command.inherited.find(question)) |text| {
-            command.given.put(a.gpa, question, text) catch {};
-            reply(io, stream, text);
-            return false;
-        }
-        // git's second question, for the password of the username it was handed.
-        if (command.kept) |password| if (readQuestion(question).password) |asked| {
-            if (std.mem.eql(u8, asked.host, password.host)) {
-                command.given.put(a.gpa, question, password.text) catch {};
-                reply(io, stream, password.text);
-                command.forgetPassword();
-                return false;
-            }
-        };
+    /// whose helper waits already waits behind it, as two ssh processes of one command ask at once,
+    /// and as ssh starts its next helper before the one it killed is gone.
+    fn take(a: *Asking, stream: Io.net.Stream, number: []const u8, question: []const u8) bool {
+        a.mutex.lockUncancelable(a.io);
+        defer a.mutex.unlock(a.io);
+        const command = a.byNumber(number) orelse return false;
+        if (command.end != null or command.stop != .asking) return false;
+        if (command.answersItself(stream, question)) return false;
         return command.asks(stream, question);
     }
 };
-
-/// How long a helper of a command whose helper waits already waits for that one to go.
-const going: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(1), .clock = .awake } };
 
 /// A command that may ask, on a task of its own, and what the jobs that wait for it share with it.
 pub const Command = struct {
@@ -372,9 +349,12 @@ pub const Command = struct {
     /// The URL of the remote the command talks to, where the work knows it: a host's question names
     /// its host. Under `mutex`.
     url: ?[]const u8 = null,
-    /// The question its helper waits on. Under `mutex`.
+    /// The question its helper waits on, which is asked. Under `mutex`.
     pending: ?Pending = null,
-    /// The password for git's second question. Under `mutex`.
+    /// The helpers that asked while `pending` waits, the first first: each is answered with the
+    /// answer to `pending` where it asks the same, or asked after it. Under `mutex`.
+    waiting: std.ArrayList(Pending) = .empty,
+    /// The password for git's second question, for each git of the command. Under `mutex`.
     kept: ?Password = null,
     /// What the call's command before it went through with, which answers the same questions.
     /// Under `mutex`.
@@ -440,8 +420,10 @@ pub const Command = struct {
         command.forgetPassword();
         command.inherited.forget(command.asking.gpa);
         command.given.forget(command.asking.gpa);
-        // Its end refused the helper that waited; the task that serves the helper closes its stream.
+        // Its end refused the helpers that waited; the task that serves each closes its stream.
         if (command.pending) |pending| command.asking.gpa.free(pending.question);
+        for (command.waiting.items) |waiting| command.asking.gpa.free(waiting.question);
+        command.waiting.deinit(command.asking.gpa);
         command.arena_state.deinit();
         command.asking.gpa.destroy(command);
     }
@@ -501,36 +483,97 @@ pub const Command = struct {
         command.forgetPassword();
     }
 
-    /// The helper that waits is refused: it exits with 1. Under `mutex`.
+    /// The helpers that wait are refused: each exits with 1. Under `mutex`.
     fn refuse(command: *Command) void {
-        const pending = command.pending orelse return;
-        endStream(command.asking.io, pending.stream);
-        command.asking.gpa.free(pending.question);
-        command.pending = null;
+        const a = command.asking;
+        if (command.pending) |pending| {
+            endStream(a.io, pending.stream);
+            a.gpa.free(pending.question);
+            command.pending = null;
+        }
+        for (command.waiting.items) |waiting| {
+            endStream(a.io, waiting.stream);
+            a.gpa.free(waiting.question);
+        }
+        command.waiting.clearRetainingCapacity();
     }
 
-    /// The helper on `stream` waits on `question`; false where the question can't be kept, and the
-    /// helper is refused. Under `mutex`.
-    fn asks(command: *Command, stream: Io.net.Stream, question: []const u8) bool {
+    /// Answers the helper on `stream` from what the command keeps, where it keeps the answer to
+    /// `question`: what the call's command before it went through with, or the password for git's
+    /// second question, for the password of the username it was handed. Under `mutex`.
+    fn answersItself(command: *Command, stream: Io.net.Stream, question: []const u8) bool {
         const a = command.asking;
-        const copy = a.gpa.dupe(u8, question) catch return false;
-        command.pending = .{ .stream = stream, .question = copy };
-        a.changed.broadcast(a.io);
+        const text = if (command.inherited.find(question)) |inherited|
+            inherited
+        else if (command.kept) |password| text: {
+            const asked = readQuestion(question).password orelse return false;
+            if (!std.mem.eql(u8, asked.host, password.host)) return false;
+            break :text password.text;
+        } else return false;
+        command.given.put(a.gpa, question, text) catch {};
+        reply(a.io, stream, text);
         return true;
     }
 
-    /// The helper that waited went, as ssh kills the one it starts for a notice once it is done:
-    /// its question goes, the next helper of the command asks, and an answer to it hands nothing
-    /// and ends as the command does next. Under `mutex`.
-    fn went(command: *Command) void {
+    /// The helper on `stream` waits on `question`, asked where no other helper of the command
+    /// waits, else behind it; false where the question can't be kept, and the helper is refused.
+    /// Under `mutex`.
+    fn asks(command: *Command, stream: Io.net.Stream, question: []const u8) bool {
         const a = command.asking;
-        a.gpa.free(command.pending.?.question);
-        command.pending = null;
+        const copy = a.gpa.dupe(u8, question) catch return false;
+        defer a.changed.broadcast(a.io);
+        if (command.pending != null) {
+            command.waiting.append(a.gpa, .{ .stream = stream, .question = copy }) catch {
+                a.gpa.free(copy);
+                return false;
+            };
+            return true;
+        }
+        command.pending = .{ .stream = stream, .question = copy };
+        return true;
+    }
+
+    /// The question asked went: the first helper that waits behind it is asked, or answered from
+    /// what the command keeps. Under `mutex`.
+    fn askNext(command: *Command) void {
+        const a = command.asking;
+        std.debug.assert(command.pending == null);
+        while (command.waiting.items.len != 0) {
+            const next = command.waiting.orderedRemove(0);
+            if (command.answersItself(next.stream, next.question)) {
+                endStream(a.io, next.stream);
+                a.gpa.free(next.question);
+                continue;
+            }
+            command.pending = next;
+            break;
+        }
         a.changed.broadcast(a.io);
     }
 
-    /// Hands `given` to the helper that waits; a username goes to git's first question, and the
-    /// password is kept for its second. Under `mutex`.
+    /// The helper on `stream` went, as ssh kills the one it starts for a notice once it is done.
+    /// One whose question is asked takes it with it: the next helper of the command asks, and an
+    /// answer to the question that went hands nothing and ends as the command does next. One that
+    /// waits behind it leaves its place. Under `mutex`.
+    fn went(command: *Command, stream: Io.net.Stream) void {
+        const a = command.asking;
+        if (command.pending) |pending| if (pending.stream.socket.handle == stream.socket.handle) {
+            a.gpa.free(pending.question);
+            command.pending = null;
+            command.askNext();
+            return;
+        };
+        for (command.waiting.items, 0..) |waiting, i| if (waiting.stream.socket.handle == stream.socket.handle) {
+            a.gpa.free(waiting.question);
+            _ = command.waiting.orderedRemove(i);
+            return;
+        };
+    }
+
+    /// Hands `given` to the helper that waits, and to each that waits behind it on the same words,
+    /// but for a question of another kind, whose answer serves once; a username goes to git's first
+    /// question, and the password is kept for its second. The next question that waits is asked.
+    /// Under `mutex`.
     fn hand(command: *Command, given: t.Answer) Allocator.Error!void {
         const a = command.asking;
         const pending = command.pending.?;
@@ -553,8 +596,23 @@ pub const Command = struct {
             command.given.put(a.gpa, pending.question, text) catch {};
         reply(a.io, pending.stream, text);
         endStream(a.io, pending.stream);
+        const other = asked.username == null and asked.password == null and asked.passphrase == null and
+            asked.host == null;
+        var i: usize = 0;
+        while (i < command.waiting.items.len) {
+            const waiting = command.waiting.items[i];
+            if (other or !std.mem.eql(u8, waiting.question, pending.question)) {
+                i += 1;
+                continue;
+            }
+            reply(a.io, waiting.stream, text);
+            endStream(a.io, waiting.stream);
+            a.gpa.free(waiting.question);
+            _ = command.waiting.orderedRemove(i);
+        }
         a.gpa.free(pending.question);
         command.pending = null;
+        command.askNext();
     }
 
     fn forgetPassword(command: *Command) void {

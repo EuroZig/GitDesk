@@ -1105,9 +1105,10 @@ pub const LocalConfig = struct {
 };
 
 /// How a repository's own config signs: `Git.SetLocalSigning` sets `commit.gpgSign`, `tag.gpgSign`,
-/// the key, unsetting `user.signingKey` and `gpg.format` where it names none, and the file of the
-/// allowed signers, unsetting `gpg.ssh.allowedSignersFile` where it names none; or unsets all five
-/// for null, so that git's global config says.
+/// the key, unsetting `user.signingKey` and `gpg.format` where it names none and keeping a
+/// `gpg.format` GitDesk doesn't know, such as `x509`, where it names the key git signs with, and the
+/// file of the allowed signers, unsetting `gpg.ssh.allowedSignersFile` where it names none; or
+/// unsets all five for null, so that git's global config says.
 pub const LocalSigning = struct {
     signing: ?Signing = null,
 };

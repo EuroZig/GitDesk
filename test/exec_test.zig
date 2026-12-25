@@ -7935,6 +7935,34 @@ test "the signing of a config is each key's last value, read as git reads it, in
     try expectSays(try s.expectFailure(.@"Git.RepositorySettings", repo, {}), "bad boolean config value");
 }
 
+test "a save of signing keeps a gpg.format GitDesk doesn't know while it keeps the key, x509 and all" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "config", "--local", "user.signingKey", "0xCAFE" });
+    _ = try s.git("work", &.{ "config", "--local", "gpg.format", "x509" });
+    // Read as GPG's, and saved with commits signed as the dialog saves it: git still signs with gpgsm.
+    var own = (try s.call(.@"Git.RepositorySettings", repo, {})).signing.?;
+    try expectEqual(.openpgp, own.key.?.format);
+    own.commits = true;
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = own });
+    try expectEqualStrings("x509\n", try s.git("work", &.{ "config", "--local", "gpg.format" }));
+    try expectEqualStrings("true\n", try s.git("work", &.{ "config", "--local", "commit.gpgSign" }));
+    // The global config's x509, written to the repository's own config with its key.
+    try s.call(.@"Git.SetLocalSigning", repo, .{});
+    _ = try s.git("", &.{ "config", "--global", "user.signingKey", "0xCAFE" });
+    _ = try s.git("", &.{ "config", "--global", "gpg.format", "x509" });
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{ .key = .{ .id = "0xCAFE" } } });
+    try expectEqualStrings("x509\n", try s.git("work", &.{ "config", "--local", "gpg.format" }));
+    // Another key picked is GPG's, as the person asked.
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{ .key = .{ .id = "0xBEEF" } } });
+    try expectEqualStrings("openpgp\n", try s.git("work", &.{ "config", "--local", "gpg.format" }));
+    // An SSH key picked is SSH's.
+    _ = try s.git("work", &.{ "config", "--local", "gpg.format", "x509" });
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{ .key = .{ .format = .ssh, .id = "0xBEEF" } } });
+    try expectEqualStrings("ssh\n", try s.git("work", &.{ "config", "--local", "gpg.format" }));
+}
+
 /// The message of a plain commit whose summary is `summary`.
 /// The signature of the commit `sha` of `repo`, as the diff of it reads it.
 fn signatureIn(s: *Sandbox, repo: []const u8, sha: []const u8) !?t.Signature {

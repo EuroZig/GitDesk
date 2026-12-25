@@ -306,7 +306,8 @@ test truthOf {
     try std.testing.expectEqual(null, truthOf("true\n"));
 }
 
-/// The kind of key `gpg.format` names: GPG's where it names none, or one GitDesk doesn't know.
+/// The kind of key `gpg.format` names: GPG's where it names none, or one GitDesk doesn't know, which
+/// `setLocal` keeps (`unknownFormat`).
 fn formatOf(value: ?[]const u8) t.SigningFormat {
     const named = value orelse return .openpgp;
     return if (std.ascii.eqlIgnoreCase(named, "ssh")) .ssh else .openpgp;
@@ -360,10 +361,29 @@ pub fn setLocal(work: *Work, request: t.LocalSigning) !void {
     try work.inSubject();
     const r = &work.run;
     if (request.signing) |signing| {
-        for (signing_keys) |key| try write(r, .local, key, valueOf(signing, key));
+        const kept = try unknownFormat(r, signing);
+        for (signing_keys) |key| {
+            const value = if (key == .gpgFormat) kept orelse valueOf(signing, key) else valueOf(signing, key);
+            try write(r, .local, key, value);
+        }
         return;
     }
     for (signing_keys) |key| try r.unsetConfig(.local, nameOf(key));
+}
+
+/// The `gpg.format` git signs the repository's commits with, where it is one GitDesk doesn't know,
+/// such as `x509`, and `signing` keeps the key git signs with: `formatOf` read it as GPG's, and
+/// writing `openpgp` would have git sign with gpg where it signs with another program. Null where
+/// the format is one GitDesk knows, or `signing` names another key, whose format the person picked.
+fn unknownFormat(r: *git.Run, signing: t.Signing) !?[]const u8 {
+    const key = signing.key orelse return null;
+    if (key.format != .openpgp) return null;
+    const format = try r.configLine(&.{ "config", "--get", nameOf(.gpgFormat) }) orelse return null;
+    if (format.len == 0 or std.ascii.eqlIgnoreCase(format, "openpgp") or std.ascii.eqlIgnoreCase(format, "ssh")) {
+        return null;
+    }
+    const named = try r.configLine(&.{ "config", "--get", nameOf(.userSigningKey) }) orelse return null;
+    return if (std.mem.eql(u8, named, key.id)) format else null;
 }
 
 /// The signature of the commit `sha`, as git checks it; null where it is not signed. git checks no

@@ -223,7 +223,9 @@ Why: [ADR 0042](adr/index.md#0042).
     mergetool` waited for, GitDesk's definition of the tool on their command line;
     `signing.zig` lists the keys that can sign, GPG's by `gpg --list-secret-keys
     --with-colons` and SSH's from `~/.ssh/*.pub` and `ssh-add -L`, reads and writes what a
-    config says of signing, the file of the allowed signers among it, and reads a commit's signature, its kind from the
+    config says of signing, the file of the allowed signers among it, a `gpg.format` it doesn't
+    know, such as `x509`, kept on a save that keeps the key git signs with, and reads a commit's
+    signature, its kind from the
     header of the raw commit and git's verdict from `%G?`, `%GS` and `%GK`, which `changes.zig`
     adds to the diff of one commit without a file; `issues.zig` alone imports git-native-issuez,
     and the module `gitdesk_issues` (`src/issues.zig`), which turns the library's issues into the machine's types;

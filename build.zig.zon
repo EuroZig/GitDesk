@@ -7,8 +7,8 @@
         // The UI machine library, https://github.com/EuroZig/uim: a commit of its `main`. A change to
         // it is tried here with `zig build <step> --fork=<its checkout>` before it is pushed.
         .uim = .{
-            .url = "https://github.com/EuroZig/uim/archive/b1ee530b55f348c22b388e5252e63d4df4b01454.tar.gz",
-            .hash = "uim-0.0.0-wFQ-VsXjRgAx6oF5ahTRCi5ZqoF_uacXU4K-r2DteN_u",
+            .url = "https://github.com/EuroZig/uim/archive/398e9d7da5765c199a59c933a2a8f5881ddd5ad0.tar.gz",
+            .hash = "uim-0.0.0-wFQ-VnH-RgDo6yXxF2ZedzGx22g8GSOwbyhaOnl1qbf5",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },
         // markdownz, https://github.com/EuroZig/markdownz: its module `markdown-document` reads an

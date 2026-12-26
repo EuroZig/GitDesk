@@ -925,6 +925,12 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     if (of_day != null) std.debug.print("{f}", .{Seeds{ .coverage = &found.coverage }});
     if (found.violation) |v| {
         try report(gpa, &maker, v);
+        // Each later seed that ended at a violation too, with its problem, the call that runs its
+        // round again and the file of its history.
+        var others: std.Io.Writer.Allocating = .init(gpa);
+        defer others.deinit();
+        try found.writeOthers(&others.writer);
+        std.debug.print("{s}", .{others.written()});
         // At the fixed seeds, `-Dthin` goes on to print what the seeds reached, the seed that
         // ended at the violation up to its round, and fails after it.
         if (options.thin == null or of_day != null) return error.TestUnexpectedViolation;

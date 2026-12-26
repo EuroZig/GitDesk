@@ -211,7 +211,10 @@ letters would be. A replay costs about what its round does: the brief exploratio
 with none, 17 s with one round in four and 27 s to 30 s with every round. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
 which replays to it, and the test prints it made shorter by replays as well (`S.shrinkHosted`), as
-the test of the sessions through the host does. Each round writes its history to
+the test of the sessions through the host does. Where several seeds end at a violation, that is
+the first seed's in the list, and the log names each later one after it, under a line that counts
+them: its seed, its problem, its round with the call that runs that round's session again on its
+turns, and the file its history is kept in (`ExploredScheduled.writeOthers`). Each round writes its history to
 `zig-out/histories/history-round-of-<seed>.jsonl` as it goes, with its turns and what each
 knew and the build it ran on (`budget.keep`), which stays where the round ended at a violation or an assertion ended
 the test, and `S.readKept` reads back in a later process. The test fails on a violation and on a point that
